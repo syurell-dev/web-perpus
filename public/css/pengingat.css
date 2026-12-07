@@ -10,7 +10,7 @@
   align-items: center;
   justify-content: center;
   padding: 16px;
-  animation: domain-overlay-in 0.18s ease-out;
+  animation: domain-overlay-in 0.12s ease-out;
 }
 
 @keyframes domain-overlay-in {
@@ -20,18 +20,18 @@
 
 .domain-reminder-card {
   background: #ffffff;
-  border-radius: 14px;
+  border-radius: 8px;
   max-width: 480px;
   width: 100%;
-  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.25);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.15);
   overflow: hidden;
   border-top: 4px solid #3b82f6;
-  animation: domain-card-in 0.22s cubic-bezier(0.16, 1, 0.3, 1);
+  animation: domain-card-in 0.15s ease-out;
 }
 
 @keyframes domain-card-in {
-  from { opacity: 0; transform: translateY(8px) scale(0.98); }
-  to   { opacity: 1; transform: translateY(0) scale(1); }
+  from { opacity: 0; }
+  to   { opacity: 1; }
 }
 
 .domain-reminder-card.domain-reminder-warning { border-top-color: #f59e0b; }
@@ -163,7 +163,7 @@
   }
   .domain-reminder-card {
     max-width: 100%;
-    border-radius: 14px 14px 0 0;
+    border-radius: 8px 8px 0 0;
     margin-bottom: 0;
   }
   .domain-reminder-header {

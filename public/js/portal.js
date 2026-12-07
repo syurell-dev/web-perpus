@@ -88,7 +88,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             <div class="absolute inset-0 bg-black/0 group-hover:bg-black/10 transition pointer-events-none"></div>
             <div class="absolute top-2 right-2 bg-red-500 text-white text-[10px] font-bold px-2 py-1 rounded shadow-sm pointer-events-none z-10 flex items-center gap-1"><i data-lucide="file-text" class="w-3 h-3"></i> PDF</div>
             
-            <div class="absolute bottom-3 left-1/2 -translate-x-1/2 bg-emerald-600/90 backdrop-blur text-white text-xs font-bold px-4 py-2 rounded-full shadow-lg opacity-0 group-hover:opacity-100 transition-all translate-y-2 group-hover:translate-y-0 flex items-center gap-1.5 pointer-events-none z-10 w-max">
+            <div class="absolute bottom-3 left-1/2 -translate-x-1/2 bg-emerald-600 text-white text-xs font-bold px-4 py-2 rounded shadow-sm opacity-0 group-hover:opacity-100 transition-opacity flex items-center gap-1.5 pointer-events-none z-10 w-max">
               <i data-lucide="book-open" class="w-4 h-4"></i> Baca Buku
             </div>
           </div>

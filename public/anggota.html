@@ -1,4 +1,4 @@
-ï»¿<!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="id">
 <head>
   <meta charset="UTF-8">
@@ -9,8 +9,6 @@
   <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
   <link rel="stylesheet" href="/css/style.css">
   <script src="/vendor/lucide.min.js"></script>
-  <script>if(window.lucide) lucide.createIcons();</script>
-  <script>if(window.lucide) lucide.createIcons();</script>
   <link rel="stylesheet" href="/css/theme.css">
   <link rel="stylesheet" href="/css/pengingat.css">
   <link rel="stylesheet" href="/css/print.css" media="print">
@@ -77,6 +75,7 @@
         });
       </script>
     </aside>
+    <script>if (window.lucide) lucide.createIcons();</script>
 
     <main class="flex-1 p-8 overflow-x-auto">
 
@@ -96,7 +95,7 @@
           </button>
           <button id="btn-tambah"
             class="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2.5 rounded-lg font-medium flex items-center gap-2 shadow-sm">
-            <span class="text-lg">ï¼‹</span> Tambah
+            <span class="text-lg">+</span> Tambah
           </button>
           <button id="btn-import-bulk"
             class="bg-amber-600 hover:bg-amber-700 text-white px-4 py-2.5 rounded-lg font-medium flex items-center gap-2 shadow-sm">
@@ -182,7 +181,7 @@
     <div class="bg-white rounded-xl shadow-2xl w-full max-w-xl max-h-[90vh] overflow-y-auto">
       <div class="px-6 py-4 border-b border-slate-200 flex justify-between items-center sticky top-0 bg-white z-10">
         <h2 id="modal-title" class="text-lg font-bold text-slate-800">Tambah Anggota</h2>
-        <button id="btn-close-modal" class="text-slate-400 hover:text-slate-700 text-2xl leading-none">Ã—</button>
+        <button id="btn-close-modal" class="text-slate-400 hover:text-slate-700 text-2xl leading-none">×</button>
       </div>
 
       <form id="form-anggota" class="p-6 space-y-4">
@@ -274,7 +273,7 @@
     <div class="bg-white rounded-xl shadow-2xl w-full max-w-2xl max-h-[90vh] overflow-y-auto">
       <div class="px-6 py-4 border-b border-slate-200 flex justify-between items-center">
         <h2 class="text-lg font-bold text-slate-800"><i data-lucide="download"></i> Import Anggota dari CSV</h2>
-        <button id="btn-close-import" class="text-slate-400 hover:text-slate-700 text-2xl leading-none">Ã—</button>
+        <button id="btn-close-import" class="text-slate-400 hover:text-slate-700 text-2xl leading-none">×</button>
       </div>
       <div class="p-6 space-y-4">
         <div class="bg-blue-50 border border-blue-200 rounded-lg p-4 text-sm">
@@ -336,7 +335,7 @@
           <i data-lucide="file-spreadsheet" class="w-5 h-5 text-amber-600"></i>
           Import Excel Massal
         </h2>
-        <button id="btn-close-bulk" class="text-slate-400 hover:text-slate-700 text-2xl leading-none">Ã—</button>
+        <button id="btn-close-bulk" class="text-slate-400 hover:text-slate-700 text-2xl leading-none">×</button>
       </div>
       <div class="p-6 space-y-4">
 

@@ -78,6 +78,71 @@ async function simpanPengaturan(e) {
 }
 
 // ================================================================
+// AKUN MODE KIOSK
+// ================================================================
+async function loadKioskAkun() {
+  const info = document.getElementById('kiosk-info');
+  if (!info) return;
+
+  try {
+    const res = await apiGet('/pengaturan/kiosk');
+    const data = res.data || {};
+
+    document.getElementById('f-kiosk-username').value = data.username || '';
+
+    if (!data.exists) {
+      info.className = 'mt-4 text-xs text-amber-600 font-medium';
+      info.textContent = 'Akun kiosk belum dibuat. Isi nama akun & password di atas, lalu klik Simpan Akun Kiosk.';
+    } else {
+      const login = data.last_login ? ' · terakhir login: ' + formatTanggalWaktu(data.last_login) : '';
+      info.className = 'mt-4 text-xs text-emerald-600 font-medium';
+      info.textContent = 'Akun kiosk aktif' + login;
+    }
+  } catch (err) {
+    info.className = 'mt-4 text-xs text-red-500';
+    info.textContent = 'Gagal memuat akun kiosk: ' + err.message;
+  }
+}
+
+async function simpanKioskAkun(e) {
+  e.preventDefault();
+
+  const username = document.getElementById('f-kiosk-username').value.trim();
+  const password = document.getElementById('f-kiosk-password').value;
+
+  if (!username) return toast('Nama akun kiosk wajib diisi', 'warning');
+  if (password && password.length < 8) return toast('Password kiosk minimal 8 karakter', 'warning');
+
+  const btn = document.getElementById('btn-simpan-kiosk');
+  const original = btn.innerHTML;
+  btn.disabled = true;
+  btn.innerHTML = '<i data-lucide="loader" class="w-4 h-4 animate-spin"></i> Menyimpan...';
+  if (window.lucide) lucide.createIcons();
+
+  try {
+    const res = await apiPut('/pengaturan/kiosk', { username, password });
+    toast(res.message, 'success');
+    document.getElementById('f-kiosk-password').value = '';
+    await loadKioskAkun();
+  } catch (err) {
+    toast(err.message, 'error');
+  } finally {
+    btn.disabled = false;
+    btn.innerHTML = original;
+    if (window.lucide) lucide.createIcons();
+  }
+}
+
+function toggleKioskPassword() {
+  const input = document.getElementById('f-kiosk-password');
+  const btn = document.getElementById('btn-toggle-kiosk-pw');
+  if (!input) return;
+  const show = input.type === 'password';
+  input.type = show ? 'text' : 'password';
+  if (btn) btn.title = show ? 'Sembunyikan password' : 'Lihat password';
+}
+
+// ================================================================
 // PERPANJANG DOMAIN
 // ================================================================
 async function perpanjangDomain() {
@@ -279,8 +344,13 @@ document.addEventListener('DOMContentLoaded', async () => {
   if (window.lucide) lucide.createIcons();
   await loadPengaturan();
   await loadAnggotaDropdown();
+  await loadKioskAkun();
 
   document.getElementById('form-pengaturan').addEventListener('submit', simpanPengaturan);
+
+  const formKiosk = document.getElementById('form-kiosk');
+  if (formKiosk) formKiosk.addEventListener('submit', simpanKioskAkun);
+  document.getElementById('btn-toggle-kiosk-pw')?.addEventListener('click', toggleKioskPassword);
   
   const btnPerpanjang = document.getElementById('btn-perpanjang-domain');
   if (btnPerpanjang) btnPerpanjang.addEventListener('click', perpanjangDomain);

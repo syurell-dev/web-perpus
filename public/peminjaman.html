@@ -1,4 +1,4 @@
-﻿<!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="id">
 <head>
   <meta charset="UTF-8">
@@ -25,8 +25,6 @@
     .autocomplete-item small { color: #64748b; display: block; margin-top: 2px; }
   </style>
   <script src="/vendor/lucide.min.js"></script>
-  <script>if(window.lucide) lucide.createIcons();</script>
-  <script>if(window.lucide) lucide.createIcons();</script>
   <link rel="stylesheet" href="/css/theme.css">
   <link rel="stylesheet" href="/css/pengingat.css">
   <link rel="stylesheet" href="/css/print.css" media="print">
@@ -95,6 +93,7 @@
         });
       </script>
     </aside>
+    <script>if (window.lucide) lucide.createIcons();</script>
 
     <!-- ============ MAIN ============ -->
     <main class="flex-1 p-8 overflow-x-auto">
@@ -106,7 +105,7 @@
         </div>
         <button id="btn-pinjam-baru"
           class="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2.5 rounded-lg font-medium flex items-center gap-2 shadow-sm">
-          <span class="text-lg">＋</span> Peminjaman Baru
+          <span class="text-lg">+</span> Peminjaman Baru
         </button>
       </div>
 
@@ -173,7 +172,7 @@
     <div class="bg-white rounded-xl shadow-2xl w-full max-w-3xl max-h-[92vh] overflow-y-auto">
       <div class="px-6 py-4 border-b border-slate-200 flex justify-between items-center sticky top-0 bg-white z-10">
         <h2 class="text-lg font-bold text-slate-800"><i data-lucide="clipboard-list"></i> Peminjaman Baru</h2>
-        <button id="btn-close-pinjam" class="text-slate-400 hover:text-slate-700 text-2xl leading-none">×</button>
+        <button id="btn-close-pinjam" class="text-slate-400 hover:text-slate-700 text-2xl leading-none">�</button>
       </div>
 
       <form id="form-pinjam" class="p-6 space-y-5">
@@ -222,7 +221,7 @@
 
           <button type="button" id="btn-tambah-buku"
             class="mt-3 text-sm text-blue-600 hover:text-blue-800 font-medium flex items-center gap-1">
-            <span class="text-lg">＋</span> Tambah buku lain
+            <span class="text-lg">+</span> Tambah buku lain
           </button>
         </div>
 
@@ -249,10 +248,10 @@
   <div id="modal-detail" class="hidden fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
     <div class="bg-white rounded-xl shadow-2xl w-full max-w-3xl max-h-[92vh] overflow-y-auto">
       <div class="px-6 py-4 border-b border-slate-200 flex justify-between items-center sticky top-0 bg-white z-10">
-        <h2 class="text-lg font-bold text-slate-800">📄 Detail Peminjaman</h2>
+        <h2 class="text-lg font-bold text-slate-800">?? Detail Peminjaman</h2>
         <div class="flex gap-2">
           <button id="btn-print" class="text-slate-500 hover:text-slate-800 text-sm px-3 py-1 rounded hover:bg-slate-100"><i data-lucide="printer" class="w-4 h-4"></i> Cetak</button>
-          <button id="btn-close-detail" class="text-slate-400 hover:text-slate-700 text-2xl leading-none">×</button>
+          <button id="btn-close-detail" class="text-slate-400 hover:text-slate-700 text-2xl leading-none">�</button>
         </div>
       </div>
 

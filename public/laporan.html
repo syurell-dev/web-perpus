@@ -1,4 +1,4 @@
-ï»¿<!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="id">
 <head>
   <meta charset="UTF-8">
@@ -9,8 +9,6 @@
   <script src="https://cdn.tailwindcss.com"></script>
   <!-- 2. Baru Lucide -->
   <script src="/vendor/lucide.min.js"></script>
-  <script>if(window.lucide) lucide.createIcons();</script>
-  <script>if(window.lucide) lucide.createIcons();</script>
   
   <link rel="stylesheet" href="/css/style.css">
   <link rel="stylesheet" href="/css/theme.css">
@@ -92,6 +90,7 @@
         });
       </script>
     </aside>
+    <script>if (window.lucide) lucide.createIcons();</script>
 
     <!-- MAIN -->
     <main class="flex-1 p-8 overflow-x-auto">
@@ -148,9 +147,9 @@
       <!-- ============ TAB PEMINJAMAN ============ -->
       <section id="view-peminjaman">
         <div class="grid grid-cols-2 md:grid-cols-3 gap-3 mb-4">
-          <div class="bg-white p-4 rounded-lg shadow-sm"><div class="text-xs text-slate-500 uppercase font-semibold">Transaksi</div><div class="text-2xl font-bold text-slate-800" id="rekap-transaksi">â€”</div></div>
-          <div class="bg-white p-4 rounded-lg shadow-sm"><div class="text-xs text-slate-500 uppercase font-semibold">Buku Dipinjam</div><div class="text-2xl font-bold text-blue-600" id="rekap-buku">â€”</div></div>
-          <div class="bg-white p-4 rounded-lg shadow-sm"><div class="text-xs text-slate-500 uppercase font-semibold">Terlambat</div><div class="text-2xl font-bold text-red-600" id="rekap-terlambat">â€”</div></div>
+          <div class="bg-white p-4 rounded-lg shadow-sm"><div class="text-xs text-slate-500 uppercase font-semibold">Transaksi</div><div class="text-2xl font-bold text-slate-800" id="rekap-transaksi">—</div></div>
+          <div class="bg-white p-4 rounded-lg shadow-sm"><div class="text-xs text-slate-500 uppercase font-semibold">Buku Dipinjam</div><div class="text-2xl font-bold text-blue-600" id="rekap-buku">—</div></div>
+          <div class="bg-white p-4 rounded-lg shadow-sm"><div class="text-xs text-slate-500 uppercase font-semibold">Terlambat</div><div class="text-2xl font-bold text-red-600" id="rekap-terlambat">—</div></div>
         </div>
         <div class="flex gap-2 mb-3 no-print">
           <button id="btn-export-csv" class="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-sm font-medium"><i data-lucide="download"></i> Export CSV</button>
@@ -170,11 +169,11 @@
       <!-- ============ TAB KUNJUNGAN ============ -->
       <section id="view-kunjungan" class="hidden">
         <div class="grid grid-cols-2 md:grid-cols-4 gap-3 mb-4">
-          <div class="bg-white p-4 rounded-lg shadow-sm"><div class="text-xs text-slate-500 uppercase font-semibold">Total Pengunjung</div><div class="text-2xl font-bold text-slate-800" id="rekap-kunjungan-total">â€”</div></div>
-          <div class="bg-white p-4 rounded-lg shadow-sm"><div class="text-xs text-slate-500 uppercase font-semibold">Baca di Tempat</div><div class="text-2xl font-bold text-emerald-600" id="rekap-kunjungan-baca">â€”</div></div>
-          <div class="bg-white p-4 rounded-lg shadow-sm"><div class="text-xs text-slate-500 uppercase font-semibold">Peminjaman</div><div class="text-2xl font-bold text-blue-600" id="rekap-kunjungan-pinjam">â€”</div></div>
+          <div class="bg-white p-4 rounded-lg shadow-sm"><div class="text-xs text-slate-500 uppercase font-semibold">Total Pengunjung</div><div class="text-2xl font-bold text-slate-800" id="rekap-kunjungan-total">—</div></div>
+          <div class="bg-white p-4 rounded-lg shadow-sm"><div class="text-xs text-slate-500 uppercase font-semibold">Baca di Tempat</div><div class="text-2xl font-bold text-emerald-600" id="rekap-kunjungan-baca">—</div></div>
+          <div class="bg-white p-4 rounded-lg shadow-sm"><div class="text-xs text-slate-500 uppercase font-semibold">Peminjaman</div><div class="text-2xl font-bold text-blue-600" id="rekap-kunjungan-pinjam">—</div></div>
           <!-- KOTAK BARU -->
-          <div class="bg-white p-4 rounded-lg shadow-sm"><div class="text-xs text-slate-500 uppercase font-semibold">Nonton Film</div><div class="text-2xl font-bold text-purple-600" id="rekap-kunjungan-nonton">â€”</div></div>
+          <div class="bg-white p-4 rounded-lg shadow-sm"><div class="text-xs text-slate-500 uppercase font-semibold">Nonton Film</div><div class="text-2xl font-bold text-purple-600" id="rekap-kunjungan-nonton">—</div></div>
         </div>
         <div class="flex items-center justify-between mb-3 mt-4 no-print">
           <select id="filter-tujuan" class="px-3 py-2 border border-slate-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500">

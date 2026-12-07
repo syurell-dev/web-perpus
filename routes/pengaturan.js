@@ -7,6 +7,7 @@ const db = require('../db');
 const fs = require('fs');
 const path = require('path');
 const pkg = require('../package.json');
+const auth = require('../middleware/auth');
 const DB_PATH = path.join(__dirname, '..', 'database', 'perpus.db');
 
 // Regex tanggal YYYY-MM-DD
@@ -300,6 +301,98 @@ router.post('/restore', upload.single('database_file'), (req, res) => {
   } catch (err) {
     console.error('❌ RESTORE GAGAL:', err.message);
     res.status(500).json({ status: 'error', message: err.message });
+  }
+});
+
+// ================================================================
+// AKUN MODE KIOSK
+// Akun dengan role 'kiosk' dipakai untuk login ke layar kiosk
+// (setelah login otomatis diarahkan ke /kiosk.html).
+// ================================================================
+const USERNAME_RE = /^[A-Za-z0-9._-]{3,32}$/;
+
+function getKioskUser() {
+  return db.prepare(
+    'SELECT id, username, last_login FROM users WHERE role = ? ORDER BY id ASC'
+  ).get('kiosk');
+}
+
+// GET /api/pengaturan/kiosk — info akun kiosk
+router.get('/kiosk', (req, res) => {
+  try {
+    const user = getKioskUser();
+    res.json({
+      status: 'ok',
+      data: {
+        exists: !!user,
+        username: user ? user.username : '',
+        last_login: user ? user.last_login : null
+      }
+    });
+  } catch (err) {
+    res.status(500).json({ status: 'error', message: 'Terjadi kesalahan pada server' });
+  }
+});
+
+// PUT /api/pengaturan/kiosk — ubah nama akun & password kiosk
+// Body: { username: "kiosk", password: "opsional (min 8 karakter)" }
+router.put('/kiosk', (req, res) => {
+  try {
+    const username = String(req.body?.username ?? '').trim();
+    const password = String(req.body?.password ?? '');
+
+    const errors = [];
+    if (!USERNAME_RE.test(username)) {
+      errors.push('Nama akun kiosk harus 3-32 karakter (huruf, angka, titik, garis bawah, atau strip)');
+    }
+    if (password && password.length < 8) {
+      errors.push('Password kiosk minimal 8 karakter');
+    }
+    if (errors.length) {
+      return res.status(400).json({ status: 'error', message: errors.join(', ') });
+    }
+
+    const existing = getKioskUser();
+    const bentrok = db.prepare('SELECT id, role FROM users WHERE username = ? AND id != ?')
+      .get(username, existing ? existing.id : -1);
+    if (bentrok) {
+      return res.status(400).json({
+        status: 'error',
+        message: 'Nama akun sudah dipakai akun lain. Gunakan nama akun yang berbeda.'
+      });
+    }
+
+    if (!existing && !password) {
+      return res.status(400).json({
+        status: 'error',
+        message: 'Password wajib diisi saat membuat akun kiosk baru'
+      });
+    }
+
+    if (existing) {
+      if (password) {
+        const { hash, salt } = db.hashPassword(password);
+        db.prepare(`UPDATE users SET username = ?, password_hash = ?, password_salt = ?, must_change_pw = 0 WHERE id = ?`)
+          .run(username, hash, salt, existing.id);
+        // Paksa login ulang di perangkat kiosk yang masih memakai password lama
+        auth.destroySessionsByRole('kiosk');
+      } else {
+        db.prepare('UPDATE users SET username = ? WHERE id = ?').run(username, existing.id);
+      }
+    } else {
+      const { hash, salt } = db.hashPassword(password);
+      db.prepare(`INSERT INTO users (username, password_hash, password_salt, must_change_pw, role)
+        VALUES (?, ?, ?, 0, 'kiosk')`).run(username, hash, salt);
+    }
+
+    res.json({
+      status: 'ok',
+      message: 'Akun kiosk berhasil disimpan',
+      data: { exists: true, username }
+    });
+  } catch (err) {
+    console.error('[pengaturan/kiosk]', err.message);
+    res.status(500).json({ status: 'error', message: 'Terjadi kesalahan pada server' });
   }
 });
 

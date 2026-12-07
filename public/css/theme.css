@@ -1,8 +1,8 @@
 /* ============================================================
-   THEME — Modern Elegant v2
+   THEME — Simple & Modern (flat, radius kecil, animasi minimal)
    ============================================================ */
 
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
 
 :root {
   --primary:        #059669;
@@ -10,8 +10,8 @@
   --primary-light:  #d1fae5;
   --primary-soft:   #ecfdf5;
   --accent:         #f59e0b;
-  --sidebar-bg-1:   #0a0f1e;
-  --sidebar-bg-2:   #111827;
+  --sidebar-bg-1:   #0f172a;
+  --sidebar-bg-2:   #0f172a;
   --surface:        #ffffff;
   --surface-2:      #f8fafc;
   --border:         #e5e7eb;
@@ -19,38 +19,34 @@
   --text-2:         #475569;
   --text-3:         #94a3b8;
   --shadow-xs:      0 1px 2px rgba(15,23,42,0.04);
-  --shadow-sm:      0 1px 3px rgba(15,23,42,0.06), 0 1px 2px rgba(15,23,42,0.04);
-  --shadow-md:      0 4px 6px -1px rgba(15,23,42,0.07), 0 2px 4px -1px rgba(15,23,42,0.04);
-  --shadow-lg:      0 20px 25px -5px rgba(15,23,42,0.08), 0 10px 10px -5px rgba(15,23,42,0.02);
-  --shadow-xl:      0 25px 50px -12px rgba(15,23,42,0.15);
-  --radius:         12px;
-  --radius-lg:      16px;
+  --shadow-sm:      0 1px 2px rgba(15,23,42,0.05);
+  --shadow-md:      0 2px 6px rgba(15,23,42,0.06);
+  --shadow-lg:      0 8px 20px rgba(15,23,42,0.08);
+  --shadow-xl:      0 12px 32px rgba(15,23,42,0.12);
+  --radius:         6px;
+  --radius-lg:      8px;
 }
 
 /* ===== Global ===== */
 * {
-  transition: background-color 0.15s ease, border-color 0.15s ease,
-              color 0.15s ease, box-shadow 0.2s ease, transform 0.2s ease;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
 }
 body {
   font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif !important;
-  font-feature-settings: 'cv11', 'ss01';
-  letter-spacing: -0.011em;
-  background: linear-gradient(180deg, #f8fafc 0%, #f1f5f9 100%) !important;
+  background: #f6f7f9 !important;
+}
+
+/* Hanya transisi pada elemen yang benar-benar butuh feedback */
+input, select, textarea {
+  transition: border-color 0.12s ease, box-shadow 0.12s ease;
 }
 
 /* ===== Scrollbar ===== */
 ::-webkit-scrollbar { width: 10px; height: 10px; }
 ::-webkit-scrollbar-track { background: transparent; }
-::-webkit-scrollbar-thumb {
-  background: linear-gradient(180deg, #cbd5e1, #94a3b8);
-  border-radius: 10px;
-  border: 2px solid transparent;
-  background-clip: padding-box;
-}
-::-webkit-scrollbar-thumb:hover { background: #64748b; background-clip: padding-box; }
+::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 6px; }
+::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
 
 /* ===== Tailwind color override ===== */
 .bg-blue-600 { background-color: var(--primary) !important; }
@@ -69,73 +65,46 @@ body {
 
 /* ===== SIDEBAR ===== */
 aside {
-  background: linear-gradient(165deg, var(--sidebar-bg-1) 0%, var(--sidebar-bg-2) 100%) !important;
-  box-shadow: 4px 0 24px rgba(15,23,42,0.12);
+  background: var(--sidebar-bg-1) !important;
+  color: #e2e8f0;
+  box-shadow: 1px 0 0 rgba(15,23,42,0.08);
   position: relative;
-}
-aside::after {
-  content: '';
-  position: absolute;
-  top: 0; right: 0;
-  width: 1px; height: 100%;
-  background: linear-gradient(180deg, transparent, rgba(255,255,255,0.08), transparent);
 }
 aside > div:first-child {
-  background: linear-gradient(135deg, rgba(5,150,105,0.15), rgba(5,150,105,0.05));
-  border-bottom: 1px solid rgba(255,255,255,0.06) !important;
+  background: transparent;
+  border-bottom: 1px solid rgba(255,255,255,0.08) !important;
 }
 aside nav a {
-  border-radius: 10px !important;
+  border-radius: var(--radius) !important;
   font-weight: 500;
-  letter-spacing: -0.005em;
+  color: #cbd5e1 !important;
   position: relative;
-  overflow: hidden;
-}
-aside nav a::before {
-  content: '';
-  position: absolute;
-  left: 0; top: 50%;
-  width: 3px; height: 0;
-  background: var(--primary);
-  border-radius: 0 3px 3px 0;
-  transform: translateY(-50%);
-  transition: height 0.25s cubic-bezier(0.4, 0, 0.2, 1);
 }
 aside nav a:hover {
-  background: rgba(255,255,255,0.05) !important;
-  color: white !important;
+  background: rgba(255,255,255,0.06) !important;
+  color: #ffffff !important;
 }
-aside nav a:hover::before { height: 60%; }
 aside nav a.bg-blue-600 {
-  background: linear-gradient(135deg, var(--primary), var(--primary-dark)) !important;
-  box-shadow: 0 8px 20px -4px rgba(5,150,105,0.5),
-              inset 0 1px 0 rgba(255,255,255,0.15);
+  background: var(--primary) !important;
   color: white !important;
 }
-aside nav a.bg-blue-600::before { display: none; }
 aside nav a svg { flex-shrink: 0; opacity: 0.9; }
 aside nav a.bg-blue-600 svg { opacity: 1; }
 
 .sidebar-logo {
   width: 42px; height: 42px; object-fit: contain;
-  background: white; border-radius: 12px; padding: 5px;
+  background: white; border-radius: var(--radius); padding: 5px;
   flex-shrink: 0;
-  box-shadow: 0 4px 12px rgba(0,0,0,0.2), inset 0 -1px 0 rgba(0,0,0,0.05);
-  transition: transform 0.25s ease;
 }
 
 /* ===== MAIN AREA ===== */
 main { position: relative; }
 
-/* Header h1 gradient */
+/* Judul halaman — polos, tanpa gradient */
 main > div:first-child h1,
 main > div:first-child > div > h1 {
-  letter-spacing: -0.03em;
-  background: linear-gradient(135deg, var(--text-1) 0%, var(--primary) 150%);
-  -webkit-background-clip: text;
-  background-clip: text;
-  -webkit-text-fill-color: transparent;
-  font-weight: 800 !important;
+  color: var(--text-1);
+  font-weight: 700 !important;
 }
 
 /* ===== CARDS ===== */
@@ -146,37 +115,15 @@ main > div:first-child > div > h1 {
   box-shadow: var(--shadow-sm) !important;
   border-radius: var(--radius-lg) !important;
 }
-.bg-white.rounded-lg:hover,
-.bg-white.rounded-xl:hover {
-  box-shadow: var(--shadow-md) !important;
-}
 
 /* Stat cards (dashboard) */
 .bg-white.p-5.rounded-xl {
-  border-left: none !important;
-  padding: 1.5rem !important;
+  padding: 1.25rem !important;
   position: relative;
-  overflow: hidden;
-}
-.bg-white.p-5.rounded-xl::before {
-  content: '';
-  position: absolute;
-  top: 0; left: 0; right: 0;
-  height: 3px;
-  background: linear-gradient(90deg, var(--primary), var(--accent));
-  opacity: 0.9;
-}
-.bg-white.p-5.rounded-xl:hover {
-  transform: translateY(-4px);
-  box-shadow: var(--shadow-lg) !important;
 }
 .bg-white.p-5.rounded-xl .text-3xl {
-  font-weight: 800 !important;
-  letter-spacing: -0.03em;
-  background: linear-gradient(135deg, var(--text-1), var(--primary-dark));
-  -webkit-background-clip: text;
-  background-clip: text;
-  -webkit-text-fill-color: transparent;
+  font-weight: 700 !important;
+  color: var(--text-1);
 }
 
 /* ===== TABLE ===== */
@@ -185,80 +132,53 @@ table {
   border-spacing: 0 !important;
 }
 table thead {
-  background: linear-gradient(180deg, #f8fafc 0%, #f1f5f9 100%) !important;
+  background: #f8fafc !important;
 }
 table thead th {
-  font-weight: 700 !important;
-  letter-spacing: 0.04em !important;
+  font-weight: 600 !important;
+  letter-spacing: 0.03em !important;
   font-size: 0.7rem !important;
   text-transform: uppercase;
   color: var(--text-2) !important;
-  padding: 1rem 1rem !important;
+  padding: 0.75rem 1rem !important;
   border-bottom: 1px solid var(--border) !important;
 }
-table tbody tr {
-  transition: background 0.15s ease, transform 0.15s ease;
-}
 table tbody tr:hover {
-  background: linear-gradient(90deg, rgba(5,150,105,0.04), transparent) !important;
+  background: #f8fafc !important;
 }
 table tbody td {
-  padding: 1rem 1rem !important;
+  padding: 0.75rem 1rem !important;
   border-bottom: 1px solid #f1f5f9 !important;
 }
 
 /* ===== BUTTONS ===== */
 button, a[class*="px-"][class*="py-"] {
   font-weight: 600 !important;
-  letter-spacing: -0.005em;
-  border-radius: 10px !important;
-  position: relative;
+  border-radius: var(--radius) !important;
 }
-button.bg-blue-600, a.bg-blue-600,
-button.bg-emerald-600, a.bg-emerald-600 {
-  box-shadow: 0 1px 3px rgba(0,0,0,0.1),
-              inset 0 1px 0 rgba(255,255,255,0.15);
-}
-button.bg-blue-600:hover, a.bg-blue-600:hover,
-button.bg-emerald-600:hover, a.bg-emerald-600:hover {
-  transform: translateY(-1px);
-  box-shadow: 0 8px 20px -4px rgba(5,150,105,0.4),
-              inset 0 1px 0 rgba(255,255,255,0.2);
-}
-button.bg-red-600:hover, a.bg-red-600:hover {
-  transform: translateY(-1px);
-  box-shadow: 0 8px 20px -4px rgba(220,38,38,0.4);
-}
-button:active { transform: translateY(0) scale(0.98) !important; }
+button:active { transform: none !important; }
 
 /* ===== INPUT ===== */
 input, select, textarea {
-  border-radius: 10px !important;
+  border-radius: var(--radius) !important;
   font-weight: 500;
 }
 input:hover:not(:focus), select:hover:not(:focus), textarea:hover:not(:focus) {
   border-color: #cbd5e1 !important;
 }
 input:focus, select:focus, textarea:focus {
-  box-shadow: 0 0 0 4px rgba(5,150,105,0.12),
-              0 1px 2px rgba(0,0,0,0.05) !important;
+  box-shadow: 0 0 0 3px rgba(5,150,105,0.12) !important;
   border-color: var(--primary) !important;
 }
 
 /* ===== MODAL ===== */
 [id^="modal"]:not(.hidden) > div {
-  animation: modalIn 0.25s cubic-bezier(0.16, 1, 0.3, 1);
   box-shadow: var(--shadow-xl) !important;
-  border-radius: 20px !important;
-  border: 1px solid rgba(255,255,255,0.8);
-}
-@keyframes modalIn {
-  from { opacity: 0; transform: scale(0.94) translateY(20px); }
-  to   { opacity: 1; transform: scale(1) translateY(0); }
+  border-radius: var(--radius-lg) !important;
+  border: 1px solid var(--border);
 }
 [id^="modal"]:not(.hidden) {
-  backdrop-filter: blur(8px);
-  animation: fadeIn 0.2s ease;
+  animation: fadeIn 0.12s ease;
 }
 @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
 
@@ -267,33 +187,25 @@ span[class*="rounded-full"],
 span[class*="px-2"][class*="py-0.5"],
 span[class*="px-2"][class*="py-1"] {
   font-weight: 600;
-  letter-spacing: 0.01em;
   font-size: 0.72rem !important;
-  padding: 0.25rem 0.625rem !important;
-  border: 1px solid rgba(0,0,0,0.03);
+  padding: 0.2rem 0.5rem !important;
 }
 
 /* ===== TOAST ===== */
 .fixed.top-4.right-4 {
-  animation: slideIn 0.35s cubic-bezier(0.16, 1, 0.3, 1);
-  box-shadow: var(--shadow-xl) !important;
-  border-radius: 12px !important;
+  box-shadow: var(--shadow-lg) !important;
+  border-radius: var(--radius) !important;
   font-weight: 600;
-  backdrop-filter: blur(12px);
-}
-@keyframes slideIn {
-  from { opacity: 0; transform: translateX(120%) scale(0.9); }
-  to   { opacity: 1; transform: translateX(0) scale(1); }
+  animation: fadeIn 0.15s ease;
 }
 
 /* ===== SIDEBAR LOGO TEXT ===== */
 aside .sidebar-logo + div > div:first-child {
   font-weight: 700 !important;
-  letter-spacing: -0.02em;
   font-size: 0.875rem;
 }
 aside .sidebar-logo + div > div:last-child {
-  color: rgba(148,163,184,0.8) !important;
+  color: rgba(148,163,184,0.9) !important;
   font-size: 0.7rem;
   letter-spacing: 0.03em;
 }
@@ -301,7 +213,7 @@ aside .sidebar-logo + div > div:last-child {
 /* ===== ICON BUTTONS (aksi tabel) ===== */
 table button[onclick^="edit"], table button[onclick^="hapus"],
 table button[onclick^="konfirmasi"], table button[onclick^="buka"] {
-  border-radius: 8px !important;
+  border-radius: var(--radius) !important;
   padding: 0.4rem !important;
   border: 1px solid transparent;
 }
@@ -309,13 +221,11 @@ table button[onclick^="edit"]:hover,
 table button[onclick^="buka"]:hover {
   background: #fef3c7 !important;
   border-color: #fcd34d;
-  transform: scale(1.08);
 }
 table button[onclick^="hapus"]:hover,
 table button[onclick^="konfirmasi"]:hover {
   background: #fee2e2 !important;
   border-color: #fca5a5;
-  transform: scale(1.08);
 }
 
 /* ===== LINK ===== */
@@ -323,78 +233,32 @@ a.text-blue-600:hover, a.text-blue-700:hover {
   text-decoration: none;
   background: var(--primary-soft);
   padding: 0.25rem 0.5rem;
-  border-radius: 6px;
+  border-radius: 4px;
 }
 
 /* ===== DASHBOARD CHART BARS ===== */
 .chart-bar {
-  background: linear-gradient(180deg, var(--primary) 0%, var(--primary-dark) 100%) !important;
-  box-shadow: 0 4px 12px -2px rgba(5,150,105,0.35);
-  border-radius: 8px 8px 0 0 !important;
+  border-radius: 3px 3px 0 0 !important;
 }
 
 /* ===== FOCUS VISIBLE ===== */
 *:focus-visible {
   outline: 2px solid var(--primary);
   outline-offset: 2px;
-  border-radius: 4px;
+  border-radius: 3px;
 }
 
 /* ===== ICON INLINE ===== */
 button svg, a svg, button i[data-lucide], a i[data-lucide] { pointer-events: none; }
 
-/* ===== RESPONSIVE POLISH ===== */
-@media (max-width: 768px) {
-  aside { box-shadow: 4px 0 20px rgba(0,0,0,0.2); }
-  main { padding: 1rem !important; }
-  main h1 { font-size: 1.5rem !important; }
-}
-
 /* ===== EMPTY STATE ===== */
 td[colspan] { color: var(--text-3) !important; }
 
-/* ============================================================
-   PAGE TRANSITION — crossfade native, no white flash
-   ============================================================ */
-
-/* View Transitions API — crossfade otomatis antar halaman */
-
-::view-transition-old(root),
-::view-transition-new(root) {
-  animation-duration: 0.25s;
-  animation-timing-function: cubic-bezier(0.25, 1, 0.5, 1);
-  mix-blend-mode: normal;
-}
-
-/* Konten utama slide-up halus */
-@keyframes pageEnter {
-  from { opacity: 0; transform: translateY(3px); }
-  to   { opacity: 1; transform: translateY(0); }
-}
-main {
-  animation: pageEnter 0.2s cubic-bezier(0.4, 0, 0.2, 1);
-}
-
-/* Logo stabil */
-.sidebar-logo {
-  width: 42px;
-  height: 42px;
-  object-fit: contain;
-  background: #fff;
-  border-radius: 10px;
-  padding: 4px;
-  flex-shrink: 0;
-}
-
-/* Reduced motion */
+/* ===== Reduced motion ===== */
 @media (prefers-reduced-motion: reduce) {
-  html, body, main, aside, * {
+  *, *::before, *::after {
     animation-duration: 0.01ms !important;
     transition-duration: 0.01ms !important;
-  }
-  ::view-transition-old(root),
-  ::view-transition-new(root) {
-    animation-duration: 0.01ms !important;
   }
 }
 
@@ -407,90 +271,86 @@ main {
     display: block !important;
   }
 
-  /* 2. SIDEBAR (Gunakan transform agar GPU yang bekerja, 60fps) */
+  /* 2. SIDEBAR */
   aside {
     position: fixed !important;
     top: 0;
     bottom: 0;
-    left: 0 !important; /* Reset left */
+    left: 0 !important;
     width: 260px !important;
     z-index: 1000;
-    transform: translateX(-100%) !important; /* Sembunyikan ke kiri */
-    will-change: transform; /* Paksa GPU render */
-    transition: transform 0.35s cubic-bezier(0.25, 1, 0.5, 1) !important; /* Animasi kenyal */
-    box-shadow: 4px 0 24px rgba(0,0,0,0.5) !important;
+    transform: translateX(-100%) !important;
+    will-change: transform;
+    transition: transform 0.2s ease !important;
+    box-shadow: 4px 0 24px rgba(0,0,0,0.35) !important;
   }
-
-  /* 3. Munculkan sidebar */
   aside.open {
     transform: translateX(0) !important;
   }
 
-  /* 4. OVERLAY GELAP (Smooth blur) */
+  /* 3. OVERLAY */
   #mobile-overlay {
     display: none;
     position: fixed;
     inset: 0;
-    background: rgba(15, 23, 42, 0.4);
-    backdrop-filter: blur(4px);
+    background: rgba(15, 23, 42, 0.45);
     z-index: 998;
     opacity: 0;
-    will-change: opacity;
-    transition: opacity 0.35s ease-in-out;
+    transition: opacity 0.2s ease;
   }
   #mobile-overlay.show {
     display: block;
     opacity: 1;
   }
 
-  /* 5. Tombol Hamburger */
+  /* 4. Tombol Hamburger */
   #mobile-menu-btn {
     display: flex !important;
     position: fixed;
     top: 16px;
     left: 16px;
     z-index: 999;
-    background: #1e293b;
+    background: #0f172a;
     color: #fff;
-    border-radius: 10px;
+    border-radius: var(--radius);
     width: 44px;
     height: 44px;
     align-items: center;
     justify-content: center;
-    box-shadow: 0 4px 12px rgba(0,0,0,0.15);
+    box-shadow: 0 2px 8px rgba(0,0,0,0.2);
     cursor: pointer;
     border: 1px solid rgba(255,255,255,0.1);
-    transition: transform 0.1s, background-color 0.2s;
   }
-  
-  /* Efek tombol ditekan */
   #mobile-menu-btn:active {
-    transform: scale(0.9);
-    background: #0f172a;
+    background: #020617;
   }
 
-  /* 6. Main content penuhi layar */
+  /* 5. Main content penuhi layar */
   main {
     margin-left: 0 !important;
     padding: 16px !important;
     padding-top: 70px !important;
     width: 100% !important;
-    animation: none !important; /* Hilangkan animasi pageEnter agar tidak dobel dengan View Transitions */
   }
 
-  /* 7. Kustomisasi Tabel (Swipe) */
+  /* 6. Tabel (Swipe) */
   .overflow-x-auto {
     -webkit-overflow-scrolling: touch;
+    width: 100% !important;
+    overflow-x: auto !important;
     padding-bottom: 8px;
   }
-  table { font-size: 0.8rem !important; }
+  table {
+    min-width: 700px !important;
+    font-size: 0.8rem !important;
+  }
   th, td { padding: 10px 8px !important; }
 
-  /* 8. Perbaiki Susunan Header di HP (Judul & Tombol) */
+  /* 7. Susunan Header */
   main > div:first-child {
     flex-direction: column !important;
     align-items: flex-start !important;
-    gap: 16px !important;
+    gap: 12px !important;
   }
   main > div:first-child > div:last-child {
     width: 100%;
@@ -507,39 +367,22 @@ main {
     line-height: 1.2 !important;
   }
 
-    /* ============================================================
-     PERBAIKAN LAYOUT MOBILE (KHUSUS HP)
-     ============================================================ */
-
-  /* --- 1. FIX TABEL (Laporan & Halaman Lain) --- */
-  .overflow-x-auto {
-    width: 100% !important;
-    overflow-x: auto !important;
-    -webkit-overflow-scrolling: touch;
-  }
-  table {
-    min-width: 700px !important; /* Paksa tabel melebar agar bisa di-swipe */
-  }
-
-  /* --- 2. FIX SCAN MODE (Susunan Atas-Bawah) --- */
+  /* 8. SCAN MODE (Susunan Atas-Bawah) */
   #scan-app div[style*="grid-template-columns: 1fr 340px"] {
-    grid-template-columns: 1fr !important; /* Paksa jadi 1 kolom */
+    grid-template-columns: 1fr !important;
     gap: 16px !important;
   }
-  /* Batasi tinggi log aktivitas di HP agar tidak kepanjangan */
   #scan-app div[style*="grid-template-columns: 1fr 340px"] > div:last-child {
     max-height: 250px !important;
     margin-top: 8px;
   }
-  /* Perkecil padding card scan di HP */
   #scan-app .card, #scan-app > div > div > div > div {
     padding: 16px !important;
   }
   #scan-app h1 { font-size: 1.4rem !important; }
   #scan-app .scan-input { font-size: 0.95rem !important; padding: 14px 16px !important; }
 
-  /* --- 3. FIX LAPORAN (TABS & FILTER) --- */
-  /* Tabs bisa digeser ke samping (swipe) */
+  /* 9. LAPORAN (TABS & FILTER) */
   main > div.flex.gap-2.mb-4.border-b {
     overflow-x: auto !important;
     white-space: nowrap !important;
@@ -550,7 +393,6 @@ main {
     flex-shrink: 0 !important;
   }
 
-  /* Filter Date & Status ditumpuk ke bawah */
   #view-peminjaman > div.bg-white.flex.flex-wrap,
   #view-kunjungan > div.bg-white.flex.flex-wrap {
     flex-direction: column !important;
@@ -567,14 +409,13 @@ main {
   #view-kunjungan > div.bg-white.flex.flex-wrap select {
     width: 100% !important;
   }
-  
-  /* Tombol Terapkan & Preset (Hari ini, 7 hari, 30 hari) */
+
   #btn-terapkan { width: 100% !important; margin-bottom: 8px; }
   .flex.gap-2.ml-auto { margin-left: 0 !important; width: 100%; justify-content: space-between; }
   .flex.gap-2.ml-auto > button { flex: 1; }
 
-  /* --- 4. FIX TOMBOL EXPORT & PRINT LAPORAN --- */
-  #view-peminjaman > div.flex.gap-2.mb-3, 
+  /* 10. EXPORT & PRINT */
+  #view-peminjaman > div.flex.gap-2.mb-3,
   #view-kunjungan > div.flex.items-center.justify-between.mb-3 {
     flex-direction: column !important;
     align-items: stretch !important;
@@ -585,115 +426,8 @@ main {
     width: 100% !important;
     justify-content: center !important;
   }
-}
 
-/* Sembunyikan tombol menu di Laptop (layar lebar) */
-@media (min-width: 769px) {
-  #mobile-menu-btn { display: none !important; }
-}
-/* ================================================================
-   FOUC & VIEW TRANSITION FIX
-   ================================================================ */
-
-/* 1. Kunci ukuran <i> transparan agar ruangnya siap */
-i[data-lucide] {
-  display: inline-block !important;
-  width: 1.25rem !important;  /* Kunci ukuran standar w-5 */
-  height: 1.25rem !important;
-  opacity: 0;
-  vertical-align: middle;
-  flex-shrink: 0;
-  /* Matikan transisi khusus ikon */
-  view-transition-name: none !important; 
-}
-
-/* 2. Pastikan SVG tampil normal */
-svg.lucide {
-  display: inline-block;
-  vertical-align: middle;
-  flex-shrink: 0;
-  view-transition-name: none !important;
-}
-
-/* 3. Cegah animasi transisi pada elemen sidebar */
-aside, nav, header {
-  view-transition-name: none !important;
-}
-
-/* ================================================================
-   FOUC FIX FINAL: Kunci ukuran sebelum SVG dirender
-   ================================================================ */
-i[data-lucide] {
-  display: inline-block !important;
-  width: 1.25rem !important;  /* Default w-5 */
-  height: 1.25rem !important;
-  opacity: 0;
-  vertical-align: middle;
-  flex-shrink: 0;
-}
-svg.lucide {
-  display: inline-block;
-  vertical-align: middle;
-  flex-shrink: 0;
-}
-
-
-/* ================================================================
-   FOUC FIX MUTLAK (Mencegah SVG membesar sebelum Tailwind memuat)
-   ================================================================ */
-
-/* 1. Sembunyikan teks tag <i> asli, tapi tetap beri ruang */
-i[data-lucide] {
-  display: inline-block !important;
-  width: 1.25rem;
-  height: 1.25rem;
-  color: transparent !important; 
-  background: transparent !important;
-  vertical-align: middle;
-  flex-shrink: 0;
-}
-
-/* 2. Kunci ukuran SVG sebelum class Tailwind aktif */
-svg.lucide {
-  display: inline-block;
-  width: 1.25rem;
-  height: 1.25rem;
-  vertical-align: middle;
-  flex-shrink: 0;
-}
-
-/* =========================================
-   FIX TAMPILAN HP (Standar & Rapi)
-   ========================================= */
-@media (max-width: 768px) {
-  
-  /* 1. Jarak aman agar tidak tertutup tombol menu */
-  main {
-    padding-top: 70px !important;
-    padding-left: 16px !important;
-    padding-right: 16px !important;
-  }
-
-  /* 2. Kecilkan Tombol Hamburger (Garis Tiga) */
-  button.fixed, 
-  button.absolute, 
-  button[class*="bg-slate-900"] {
-    width: 40px !important;
-    height: 40px !important;
-    padding: 8px !important;
-    top: 15px !important;
-    left: 16px !important;
-    z-index: 9999 !important;
-  }
-  
-  button.fixed svg, 
-  button.absolute svg,
-  button[class*="bg-slate-900"] svg {
-    width: 20px !important;
-    height: 20px !important;
-  }
-
-  /* 3. Kembalikan Teks Tanggal/Subtitle ke Posisi Normal (Bawah Judul) */
+  /* 11. Judul & Subjudul */
   main > div:first-child p.text-slate-500 {
     position: static !important;
     background: transparent !important;
@@ -702,28 +436,67 @@ svg.lucide {
     box-shadow: none !important;
     font-size: 0.9rem !important;
     text-align: left !important;
-    margin-bottom: 20px !important;
+    margin-bottom: 16px !important;
   }
-
-  /* 4. Jika ada tombol aksi (seperti Import/Export), susun ke bawah */
-  main > div:first-child.flex {
-    flex-direction: column !important;
-    align-items: flex-start !important;
-    gap: 12px !important;
-  }
-
-  /* 5. Rapikan tombol-tombol aksi agar tidak menumpuk aneh */
   main > div:first-child.flex > div:last-child {
     display: flex !important;
     flex-wrap: wrap !important;
     gap: 8px !important;
     width: 100% !important;
   }
-
   main > div:first-child.flex > div:last-child button,
   main > div:first-child.flex > div:last-child a {
     flex: 1 !important;
     justify-content: center !important;
     white-space: nowrap !important;
   }
+
+  button.fixed,
+  button.absolute,
+  button[class*="bg-slate-900"] {
+    width: 40px !important;
+    height: 40px !important;
+    padding: 8px !important;
+    top: 15px !important;
+    left: 16px !important;
+    z-index: 9999 !important;
+  }
+  button.fixed svg,
+  button.absolute svg,
+  button[class*="bg-slate-900"] svg {
+    width: 20px !important;
+    height: 20px !important;
+  }
+}
+
+/* Sembunyikan tombol menu di Laptop */
+@media (min-width: 769px) {
+  #mobile-menu-btn { display: none !important; }
+}
+
+/* ================================================================
+   FOUC FIX — kunci ukuran ikon sebelum SVG dirender
+   ================================================================ */
+i[data-lucide] {
+  display: inline-block !important;
+  width: 1.25rem;
+  height: 1.25rem;
+  color: transparent !important;
+  background: transparent !important;
+  vertical-align: middle;
+  flex-shrink: 0;
+  view-transition-name: none !important;
+}
+svg.lucide {
+  display: inline-block;
+  width: 1.25rem;
+  height: 1.25rem;
+  vertical-align: middle;
+  flex-shrink: 0;
+  view-transition-name: none !important;
+}
+
+/* Sidebar/nav tidak ikut animasi transisi halaman */
+aside, nav, header {
+  view-transition-name: none !important;
 }

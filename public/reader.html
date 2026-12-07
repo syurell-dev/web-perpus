@@ -9,25 +9,7 @@
   <style>
     @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
     body { font-family: 'Inter', sans-serif; background: #1e293b; margin: 0; }
-        /* --- ANIMASI SMOOTH (FADE & SLIGHT ZOOM) --- */
-    @keyframes smoothEntry {
-      from { opacity: 0; transform: scale(0.98); }
-      to { opacity: 1; transform: scale(1); }
-    }
     
-    .animate-page {
-      animation: smoothEntry 0.3s ease-out forwards;
-    }
-
-    @keyframes slideInRight {
-      from { opacity: 0.5; transform: translateX(40px); }
-      to { opacity: 1; transform: translateX(0); }
-    }
-
-    @keyframes slideInLeft {
-      from { opacity: 0.5; transform: translateX(-40px); }
-      to { opacity: 1; transform: translateX(0); }
-    }
     #pdf-container::-webkit-scrollbar { width: 6px; height: 6px; }
     #pdf-container::-webkit-scrollbar-thumb { background: #475569; border-radius: 4px; }
     
@@ -37,7 +19,7 @@
     
     .hidden-ui { transform: translateY(-100%); opacity: 0; }
     .hidden-ui-bottom { transform: translateY(100%); opacity: 0; }
-    header, footer { transition: all 0.3s ease; }
+    header, footer { transition: transform 0.2s ease, opacity 0.2s ease; }
   </style>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
   <script>
@@ -118,6 +100,7 @@
   </footer>
 
   <script src="/vendor/lucide.min.js"></script>
+  <script>if (window.lucide) lucide.createIcons();</script>
   <script src="/js/api.js"></script>
   <script src="/js/reader.js"></script>
 </body>

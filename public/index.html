@@ -1,4 +1,4 @@
-ï»¿<!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="id">
 <head>
   <meta charset="UTF-8">
@@ -13,8 +13,6 @@
     }
   </style>
     <script src="/vendor/lucide.min.js"></script>
-  <script>if(window.lucide) lucide.createIcons();</script>
-  <script>if(window.lucide) lucide.createIcons();</script>
   <link rel="stylesheet" href="/css/theme.css">
   <link rel="stylesheet" href="/css/pengingat.css">
   <link rel="stylesheet" href="/css/print.css" media="print">
@@ -83,6 +81,7 @@
         });
       </script>
     </aside>
+    <script>if (window.lucide) lucide.createIcons();</script>
 
     <!-- ============ MAIN ============ -->
     <main class="flex-1 p-8 overflow-x-auto">
@@ -94,12 +93,12 @@
 
       <!-- 4 Kartu Statistik -->
       <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
-        <div class="bg-white p-5 rounded-xl shadow-sm border-l-4 border-blue-500">
+        <div class="bg-white p-5 rounded-xl shadow-sm border-l-4" style="border-left-color: #3b82f6 !important;">
           <div class="flex items-center justify-between">
             <div>
               <div class="text-xs text-slate-500 uppercase font-semibold">Total Buku</div>
-              <div class="text-3xl font-bold text-slate-800 mt-1" id="stat-buku">â€”</div>
-              <div class="text-xs text-slate-400 mt-1" id="stat-buku-sub">â€”</div>
+              <div class="text-3xl font-bold text-slate-800 mt-1" id="stat-buku">—</div>
+              <div class="text-xs text-slate-400 mt-1" id="stat-buku-sub">—</div>
             </div>
             <div class="text-4xl opacity-20"><i data-lucide="book"></i></div>
           </div>
@@ -109,8 +108,8 @@
           <div class="flex items-center justify-between">
             <div>
               <div class="text-xs text-slate-500 uppercase font-semibold">Anggota Aktif</div>
-              <div class="text-3xl font-bold text-slate-800 mt-1" id="stat-anggota">â€”</div>
-              <div class="text-xs text-slate-400 mt-1" id="stat-anggota-sub">â€”</div>
+              <div class="text-3xl font-bold text-slate-800 mt-1" id="stat-anggota">—</div>
+              <div class="text-xs text-slate-400 mt-1" id="stat-anggota-sub">—</div>
             </div>
             <div class="text-4xl opacity-20"><i data-lucide="users"></i></div>
           </div>
@@ -120,8 +119,8 @@
           <div class="flex items-center justify-between">
             <div>
               <div class="text-xs text-slate-500 uppercase font-semibold">Sedang Dipinjam</div>
-              <div class="text-3xl font-bold text-slate-800 mt-1" id="stat-pinjam">â€”</div>
-              <div class="text-xs text-slate-400 mt-1" id="stat-pinjam-sub">â€”</div>
+              <div class="text-3xl font-bold text-slate-800 mt-1" id="stat-pinjam">—</div>
+              <div class="text-xs text-slate-400 mt-1" id="stat-pinjam-sub">—</div>
             </div>
             <div class="text-4xl opacity-20"><i data-lucide="refresh-cw"></i></div>
           </div>
@@ -131,7 +130,7 @@
           <div class="flex items-center justify-between">
             <div>
               <div class="text-xs text-slate-500 uppercase font-semibold">Terlambat</div>
-              <div class="text-3xl font-bold text-red-600 mt-1" id="stat-terlambat">â€”</div>
+              <div class="text-3xl font-bold text-red-600 mt-1" id="stat-terlambat">—</div>
               <div class="text-xs text-slate-400 mt-1">Perlu ditindak</div>
             </div>
             <div class="text-4xl opacity-20"><i data-lucide="alert-triangle"></i></div>
@@ -172,7 +171,7 @@
         <div class="lg:col-span-2 bg-white p-6 rounded-xl shadow-sm">
           <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
             <h2 class="font-bold text-slate-800"><i data-lucide="clock" class="w-4 h-4"></i> Peminjaman Terbaru</h2>
-            <a href="/peminjaman.html" class="text-blue-600 hover:text-blue-800 text-sm font-medium">Lihat semua â†’</a>
+            <a href="/peminjaman.html" class="text-blue-600 hover:text-blue-800 text-sm font-medium">Lihat semua ?</a>
           </div>
           <div id="terbaru-list" class="space-y-2">
             <div class="text-slate-400 text-sm">Memuat...</div>

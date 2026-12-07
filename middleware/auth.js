@@ -29,6 +29,15 @@ function createSession(user) {
 
 function destroySession(id) { sessions.delete(id); }
 
+// SECURITY: Hapus semua sesi dengan role tertentu (misal saat password kiosk diganti)
+function destroySessionsByRole(role) {
+  let count = 0;
+  for (const [id, session] of sessions.entries()) {
+    if (session.role === role) { sessions.delete(id); count++; }
+  }
+  return count;
+}
+
 function getSession(req) {
   const cookie = req.headers.cookie || '';
   const match = cookie.match(/(?:^|;\s*)sid=([^;]+)/);
@@ -120,7 +129,7 @@ function requireAuth(req, res, next) {
   // PENTING: Gunakan req.originalUrl dan pastikan BUKAN panggilan API
   // BLOKIR ROLE KIOSK: Hanya boleh akses kiosk.html dan API kiosk
   if (session.role === 'kiosk') {
-    const allowedPaths = ['/kiosk.html', '/api/kiosk', '/api/auth/logout', '/api/auth/me'];
+    const allowedPaths = ['/kiosk.html', '/api/kiosk', '/api/auth/logout', '/api/auth/me', '/api/auth/change-password'];
     const isAllowed = allowedPaths.some(p => req.originalUrl.startsWith(p));
     if (!isAllowed) {
       if (req.originalUrl.startsWith('/api/')) {
@@ -182,7 +191,7 @@ setInterval(() => {
 }, 60 * 60 * 1000);
 
 module.exports = {
-  createSession, destroySession, getSession,
+  createSession, destroySession, destroySessionsByRole, getSession,
   setSessionCookie, clearSessionCookie,
   checkRateLimit, recordFail, resetAttempts,
   checkCSRF, requireAuth, requireAdmin, requireRole

@@ -1,4 +1,4 @@
-﻿<!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="id">
 <head>
   <meta charset="UTF-8">
@@ -8,8 +8,6 @@
   <script src="https://cdn.tailwindcss.com"></script>
   <link rel="stylesheet" href="/css/style.css">
   <script src="/vendor/lucide.min.js"></script>
-  <script>if(window.lucide) lucide.createIcons();</script>
-  <script>if(window.lucide) lucide.createIcons();</script>
   <link rel="stylesheet" href="/css/theme.css">
   <link rel="stylesheet" href="/css/pengingat.css">
   <link rel="stylesheet" href="/css/print.css" media="print">
@@ -78,6 +76,7 @@
         });
       </script>
     </aside>
+    <script>if (window.lucide) lucide.createIcons();</script>
 
     <!-- ============ MAIN ============ -->
     <main class="flex-1 p-8 overflow-x-auto">
@@ -150,6 +149,62 @@
                 </button>
               </div>
             </form>
+          </div>
+
+          <!-- Akun Mode Kiosk -->
+          <div class="bg-white p-6 rounded-xl shadow-sm">
+            <h2 class="font-bold text-slate-800 mb-1 flex items-center gap-2">
+              <span><i data-lucide="monitor-smartphone"></i></span> Akun Mode Kiosk
+            </h2>
+            <p class="text-sm text-slate-500 mb-4">
+              Akun khusus layar kiosk (scan kartu anggota). Login dengan akun ini akan langsung
+              membuka halaman <code class="text-xs bg-slate-100 px-1.5 py-0.5 rounded">/kiosk.html</code>.
+            </p>
+
+            <form id="form-kiosk" class="space-y-4">
+              <div>
+                <label for="f-kiosk-username" class="block text-sm font-medium text-slate-700 mb-1">Nama Akun (Username) Kiosk</label>
+                <input type="text" id="f-kiosk-username" autocomplete="off" spellcheck="false" placeholder="kiosk"
+                  class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500">
+                <p class="text-xs text-slate-400 mt-1">3&ndash;32 karakter: huruf, angka, titik, garis bawah, atau strip.</p>
+              </div>
+
+              <div>
+                <label for="f-kiosk-password" class="block text-sm font-medium text-slate-700 mb-1">Password Kiosk</label>
+                <div class="flex gap-2">
+                  <input type="password" id="f-kiosk-password" autocomplete="new-password"
+                    placeholder="Kosongkan jika tidak ingin mengganti"
+                    class="flex-1 px-3 py-2 border border-slate-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500">
+                  <button type="button" id="btn-toggle-kiosk-pw" title="Lihat / sembunyikan password"
+                    class="px-3 py-2 border border-slate-300 rounded-lg text-slate-600 hover:bg-slate-100">
+                    <i data-lucide="eye" class="w-4 h-4"></i>
+                  </button>
+                </div>
+                <p class="text-xs text-slate-400 mt-1">Minimal 8 karakter. Wajib diisi saat akun kiosk belum ada.</p>
+              </div>
+
+              <div class="flex flex-wrap items-center justify-between gap-3 pt-4 border-t border-slate-200">
+                <a href="/login.html" target="_blank"
+                  class="inline-flex items-center gap-2 px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg text-sm font-medium">
+                  <i data-lucide="log-in" class="w-4 h-4"></i> Buka Halaman Login
+                </a>
+                <button type="submit" id="btn-simpan-kiosk"
+                  class="px-5 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-sm font-medium flex items-center gap-2">
+                  <i data-lucide="save" class="w-4 h-4"></i> Simpan Akun Kiosk
+                </button>
+              </div>
+            </form>
+
+            <div id="kiosk-info" class="mt-4 text-xs text-slate-500"></div>
+
+            <div class="mt-4 p-3 bg-blue-50 border border-blue-200 rounded-lg">
+              <p class="text-xs text-blue-800 leading-relaxed">
+                <b>Cara masuk mode kiosk:</b> logout dari akun admin, buka halaman login
+                di perangkat kiosk, lalu masukkan nama akun &amp; password di atas.
+                Anda otomatis diarahkan ke layar kiosk. Tekan <b>F11</b> untuk layar penuh.
+                <br><b>Tips:</b> gunakan jendela <i>incognito</i> atau perangkat/tablet lain agar sesi admin di komputer ini tidak tertimpa.
+              </p>
+            </div>
           </div>
 
           <!-- Kartu Anggota QR -->
