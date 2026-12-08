@@ -20,7 +20,7 @@ const PORT = parseInt(process.env.PORT, 10) || 3000;
 const HOST = process.env.HOST || '0.0.0.0';
 const NODE_MIN = 22;
 
-const W = 72;
+const W = Math.max(48, Math.min(process.stdout.columns || 72, 76));
 const useColor = process.stdout.isTTY && !process.env.NO_COLOR;
 const esc = (code, text) => (useColor ? `\x1b[${code}m${text}\x1b[0m` : text);
 const bold = (t) => esc('1', t);
@@ -150,16 +150,41 @@ function dbStats() {
   return stats;
 }
 
-function roleSummary(roles) {
-  if (!roles || !roles.length) return '-';
-  return roles.map((r) => `${r.role} ${r.n}`).join(', ');
+// ----------------------------------------------------------------
+// Tampilan utama (ringkas: 2 kolom jika terminal cukup lebar)
+// ----------------------------------------------------------------
+const MENU_ITEMS = [
+  ['1', 'Start dev (auto-reload)'],
+  ['2', 'Start production'],
+  ['3', 'Stop server'],
+  ['4', 'Buka browser'],
+  ['5', 'Alamat LAN / HP'],
+  ['6', 'Backup database'],
+  ['7', 'Detail database'],
+  ['8', 'Jalankan semua tes'],
+  ['9', 'Tes alur peminjaman'],
+  ['10', 'Audit dependensi'],
+  ['11', 'Buat ulang akun kiosk'],
+  ['12', 'Bantuan / tips'],
+  ['0', 'Keluar']
+];
+
+function menuLabel(item) {
+  return `[${item[0]}] ${item[1]}`;
 }
 
-// ----------------------------------------------------------------
-// Tampilan utama
-// ----------------------------------------------------------------
-function printItem(no, aksi, perintah) {
-  console.log(`  ${pad('[' + no + ']', 5)}${pad(aksi, 44)}${dim(perintah)}`);
+function printMenu() {
+  const twoCol = W >= 64;
+  if (!twoCol) {
+    for (const item of MENU_ITEMS) console.log('  ' + menuLabel(item));
+    return;
+  }
+  const colW = Math.floor((W - 2) / 2);
+  for (let i = 0; i < MENU_ITEMS.length; i += 2) {
+    const left = menuLabel(MENU_ITEMS[i]);
+    const right = MENU_ITEMS[i + 1] ? menuLabel(MENU_ITEMS[i + 1]) : '';
+    console.log(('  ' + pad(left, colW) + right).replace(/\s+$/, ''));
+  }
 }
 
 async function renderDashboard(withPrompt = true) {
@@ -175,76 +200,56 @@ async function renderDashboard(withPrompt = true) {
 
   if (withPrompt && process.stdout.isTTY) process.stdout.write('\r\x1b[2K');
 
-  console.log('');
-  console.log(bold('=' .repeat(W)));
-  console.log(bold('  WEB-PERPUS  v' + pkg.version + '  -  Terminal Manager'));
-  console.log(bold('=' .repeat(W)));
-  console.log(row('Aplikasi', 'Web Perpus v' + pkg.version + ' (' + (pkg.description || '-') + ')'));
-  console.log(row('Node.js', nodeVersion + (nodeOk ? green('  OK') : red('  butuh >= v' + NODE_MIN))));
-  console.log(row('Sistem', `${os.platform()} ${os.release()} (${os.arch()})`));
-  console.log(row('Folder', ROOT));
-  console.log(row('Mode', process.env.NODE_ENV || 'development'));
-
-  console.log(hr());
-  console.log('  ' + bold('SERVER'));
+  let statusText;
   if (serverProcess) {
-    console.log(row('Status', green(`BERJALAN - dikelola menu (PID ${serverProcess.pid}, mode ${serverMode})`)));
+    statusText = green(`JALAN (menu, PID ${serverProcess.pid}, ${serverMode})`);
   } else if (probe.running) {
-    console.log(row('Status', yellow(`BERJALAN - proses lain di port ${PORT} (versi ${probe.version})`)));
+    statusText = yellow(`JALAN (luar menu${probe.version ? ', ' + probe.version : ''})`);
   } else {
-    console.log(row('Status', red('BERHENTI')));
+    statusText = red('BERHENTI');
   }
-  console.log(row('Alamat lokal', `http://localhost:${PORT}`));
-  console.log(row('Alamat LAN', `http://${lan}:${PORT}` + (ips.length > 0 ? dim('  (menu 5 untuk semua alamat)') : '')));
-  console.log(row('Bind host', `${HOST}:${PORT}`));
 
+  const addressLine = `Lokal http://localhost:${PORT}` +
+    (ips.length ? `   LAN http://${lan}:${PORT}` + (ips.length > 1 ? dim(` +${ips.length - 1}`) : '') : '');
+
+  console.log('');
+  console.log(bold('='.repeat(W)));
+  console.log('  ' + bold('WEB-PERPUS v' + pkg.version) +
+    '  |  Node ' + nodeVersion + (nodeOk ? green(' OK') : red(' butuh >= v' + NODE_MIN)) +
+    '  |  ' + os.platform() + ' ' + os.arch());
+  console.log('  Folder  ' + ROOT + '  |  Mode ' + (process.env.NODE_ENV || 'development'));
   console.log(hr());
-  console.log('  ' + bold('DATABASE'));
+
+  console.log('  ' + pad('SERVER', 10) + statusText);
+  console.log('  ' + ' '.repeat(12) + addressLine);
+
   if (!stats.exists) {
-    console.log(row('File', red('database/perpus.db belum ada')));
+    console.log('  ' + pad('DATABASE', 10) + red('database/perpus.db belum ada'));
   } else {
-    console.log(row('File', `database/perpus.db (${formatBytes(stats.size)})`));
+    const bits = [`perpus.db ${formatBytes(stats.size)}`];
     const wal = fileSizeIfExists(DB_PATH + '-wal');
-    const shm = fileSizeIfExists(DB_PATH + '-shm');
-    const extras = [];
-    if (wal && wal !== '0 B') extras.push('WAL ' + wal);
-    if (shm && shm !== '0 B') extras.push('SHM ' + shm);
-    if (extras.length) console.log(row('WAL / SHM', extras.join('  ')));
-    console.log(row('Terakhir ubah', formatDate(stats.mtime)));
-    if (stats.error) console.log(row('Catatan', red(stats.error)));
+    if (wal && wal !== '0 B') bits.push('WAL ' + wal);
+    bits.push(formatDate(stats.mtime));
+    console.log('  ' + pad('DATABASE', 10) + bits.join('  |  '));
+    if (stats.error) console.log('  ' + ' '.repeat(12) + red(stats.error));
   }
 
-  console.log(hr());
-  console.log('  ' + bold('RINGKASAN DATA'));
   if (!stats.exists) {
-    console.log(row('Data', dim('belum tersedia')));
+    console.log('  ' + pad('DATA', 10) + dim('belum tersedia'));
   } else {
-    console.log(row('Anggota', `${stats.anggota} total, ${stats.anggotaAktif} aktif`));
-    console.log(row('Buku', `${stats.buku} judul, ${stats.stok} stok tersedia`));
-    console.log(row('Peminjaman', `${stats.pinjam} total, ${stats.pinjamAktif} aktif, ${stats.terlambat} terlambat`));
-    console.log(row('Buku digital', String(stats.digital)));
-    console.log(row('Akun login', `${stats.akun} (${roleSummary(stats.roles)})`));
+    console.log('  ' + pad('DATA', 10) +
+      `Anggota ${stats.anggota} (${stats.anggotaAktif} aktif)  |  Buku ${stats.buku} (${stats.stok} stok)`);
+    console.log('  ' + ' '.repeat(12) +
+      `Pinjam ${stats.pinjam} (${stats.pinjamAktif} aktif, ${stats.terlambat} telat)  |  Digital ${stats.digital}  |  Akun ${stats.akun}`);
   }
 
   console.log(hr());
   console.log('  ' + bold('MENU'));
-  printItem('1', 'Jalankan server (dev, auto-reload)', 'npm run dev');
-  printItem('2', 'Jalankan server (production, tanpa reload)', 'npm start');
-  printItem('3', 'Hentikan server yang dijalankan menu ini', '');
-  printItem('4', 'Buka aplikasi di browser', `http://localhost:${PORT}`);
-  printItem('5', 'Tampilkan semua alamat akses HP / LAN', '');
-  printItem('6', 'Backup database (aman saat server jalan)', 'database/backups/');
-  printItem('7', 'Detail tabel & ukuran database', '');
-  printItem('8', 'Jalankan semua tes (security + auth)', 'npm test');
-  printItem('9', 'Tes otomatis alur peminjaman', 'npm run test:alur');
-  printItem('10', 'Audit keamanan dependensi', 'npm audit');
-  printItem('11', 'Buat ulang akun kiosk (password default)', 'scripts/create-kiosk-user.js');
-  printItem('12', 'Bantuan, tips, dan perintah manual', '');
-  printItem('0', 'Keluar dari menu', '');
-  console.log(bold('=' .repeat(W)));
+  printMenu();
+  console.log(bold('='.repeat(W)));
 
   if (withPrompt) {
-    rl.setPrompt(cyan(' Pilih menu (angka + Enter, Enter kosong = refresh): '));
+    rl.setPrompt(cyan(' Pilih menu (angka + Enter, Enter = refresh): '));
     rl.prompt();
   }
   rendering = false;
