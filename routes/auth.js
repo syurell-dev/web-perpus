@@ -27,27 +27,21 @@ router.post('/login', (req, res) => {
   }
 
   const uname = String(username).trim();
-  let user = db.prepare('SELECT * FROM users WHERE username = ?').get(uname);
 
-  // JIKA USER TIDAK DITEMUKAN, CEK APAKAH INI NIS ANGGOTA (AUTO-REGISTER)
-  if (!user) {
-    const anggota = db.prepare('SELECT * FROM anggota WHERE nis = ?').get(uname);
-    if (anggota) {
-      // Buatkan akun otomatis. Password default = NIS.
-      const { hash, salt } = db.hashPassword(uname); // password = nis
-      const role = anggota.jenis === 'siswa' ? 'siswa' : 'guru';
-      
-      db.prepare(`
-        INSERT INTO users (username, password_hash, password_salt, must_change_pw, role, anggota_id)
-        VALUES (?, ?, ?, 1, ?, ?)
-      `).run(uname, hash, salt, role, anggota.id);
-
-      user = db.prepare('SELECT * FROM users WHERE username = ?').get(uname);
-    }
+  // SECURITY: Batasi per akun (NIS) supaya 1 orang salah password tidak memblokir
+  // semua siswa lain yang kebetulan memakai IP/Wi-Fi yang sama.
+  if (!auth.checkUserRateLimit(uname)) {
+    return res.status(429).json({ status: 'error', message: 'Terlalu banyak percobaan untuk akun ini. Coba lagi dalam 5 menit.' });
   }
+
+  // SECURITY: Akun TIDAK dibuat otomatis saat login. Akun hanya dibuat
+  // oleh admin (password acak) agar NIS yang mudah ditebak tidak bisa
+  // dipakai orang lain untuk mendahului pemilik akun.
+  const user = db.prepare('SELECT * FROM users WHERE username = ?').get(uname);
 
   if (!user || !verifyPassword(password, user.password_hash, user.password_salt)) {
     auth.recordFail(ip);
+    auth.recordUserFail(uname);
     return res.status(401).json({ status: 'error', message: 'Username/NIS atau password salah' });
   }
 
@@ -61,8 +55,9 @@ router.post('/login', (req, res) => {
   }
 
   auth.resetAttempts(ip);
+  auth.resetUserAttempts(uname);
   const sid = auth.createSession(user);
-  auth.setSessionCookie(res, sid);
+  auth.setSessionCookie(res, sid, req);
 
   db.prepare('UPDATE users SET last_login = CURRENT_TIMESTAMP WHERE id = ?').run(user.id);
 
@@ -79,7 +74,7 @@ router.post('/login', (req, res) => {
 router.post('/logout', (req, res) => {
   const session = auth.getSession(req);
   if (session) auth.destroySession(session._id);
-  auth.clearSessionCookie(res);
+  auth.clearSessionCookie(res, req);
   res.json({ status: 'ok', message: 'Logout berhasil' });
 });
 

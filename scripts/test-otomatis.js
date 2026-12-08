@@ -100,7 +100,7 @@ const server = app.listen(0, async () => {
     // Time Travel: Set jatuh tempo jadi HARI INI
     db.prepare('UPDATE peminjaman SET tanggal_jatuh = ? WHERE id = ?').run(todayStr(), pinjamanId);
     
-    const res2 = await reqApi('POST', '/api/scan/proses', payloadPinjam);
+    const res2 = await reqApi('POST', '/api/scan/proses', { ...payloadPinjam, is_extend: true });
     assert(res2.status === 200, 'API merespon 200 OK', JSON.stringify(res2.data));
     assert(res2.data.perpanjangan && res2.data.perpanjangan.length === 1, 'Buku berhasil diperpanjang');
     

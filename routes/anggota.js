@@ -4,6 +4,36 @@
 const express = require('express');
 const router = express.Router();
 const db = require('../db');
+const { generatePassword } = require('../utils/akun');
+
+const roleForJenis = (jenis) => (jenis === 'siswa' ? 'siswa' : 'guru');
+
+// SECURITY: Buat akun login dengan password acak (bukan NIS).
+// Kredensial dikembalikan sekali saja untuk dicetak/dibagikan admin.
+// Mengembalikan null bila username sudah dipakai akun lain.
+function createAkunForAnggota(anggota) {
+  const existing = db.prepare('SELECT id FROM users WHERE username = ?').get(anggota.nis);
+  if (existing) return null;
+
+  const password = generatePassword();
+  const { hash, salt } = db.hashPassword(password);
+
+  db.prepare(`
+    INSERT INTO users (username, password_hash, password_salt, must_change_pw, role, anggota_id)
+    VALUES (?, ?, ?, 1, ?, ?)
+  `).run(anggota.nis, hash, salt, roleForJenis(anggota.jenis), anggota.id);
+
+  return {
+    nis: anggota.nis,
+    nama: anggota.nama,
+    username: anggota.nis,
+    password
+  };
+}
+
+function hasAkun(anggotaId) {
+  return !!db.prepare('SELECT 1 FROM users WHERE anggota_id = ?').get(anggotaId);
+}
 
 // ================================================================
 // GET /api/anggota — List dengan pagination, search, filter
@@ -116,22 +146,36 @@ router.post('/', (req, res) => {
     const dup = db.prepare('SELECT id FROM anggota WHERE nis = ?').get(String(nis).trim());
     if (dup) return res.status(400).json({ status: 'error', message: `NIS "${nis}" sudah terdaftar` });
 
-    const info = db.prepare(`
-      INSERT INTO anggota (nis, nama, jenis, kelas, jenis_kelamin, no_hp, alamat, tanggal_aktif_sampai)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-    `).run(
-      String(nis).trim(),
-      String(nama).trim(),
-      jenis || 'siswa',
-      kelas || null,
-      jenis_kelamin || null,
-      no_hp || null,
-      alamat || null,
-      tanggal_aktif_sampai || null
-    );
+    // Buat anggota + akun login (password acak) dalam satu transaksi.
+    const createMember = db.transaction(() => {
+      const info = db.prepare(`
+        INSERT INTO anggota (nis, nama, jenis, kelas, jenis_kelamin, no_hp, alamat, tanggal_aktif_sampai)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+      `).run(
+        String(nis).trim(),
+        String(nama).trim(),
+        jenis || 'siswa',
+        kelas || null,
+        jenis_kelamin || null,
+        no_hp || null,
+        alamat || null,
+        tanggal_aktif_sampai || null
+      );
 
-    const created = db.prepare('SELECT * FROM anggota WHERE id = ?').get(info.lastInsertRowid);
-    res.status(201).json({ status: 'ok', message: 'Anggota berhasil ditambahkan', data: created });
+      const created = db.prepare('SELECT * FROM anggota WHERE id = ?').get(info.lastInsertRowid);
+      const akun = createAkunForAnggota(created);
+      return { created, akun };
+    });
+
+    const { created, akun } = createMember();
+    res.status(201).json({
+      status: 'ok',
+      message: akun
+        ? 'Anggota dan akun login berhasil dibuat'
+        : 'Anggota berhasil ditambahkan (akun login belum dibuat karena username sudah dipakai)',
+      data: created,
+      akun
+    });
   } catch (err) {
     res.status(500).json({ status: 'error', message: 'Terjadi kesalahan pada server' });
   }
@@ -154,25 +198,54 @@ router.put('/:id', (req, res) => {
     const dup = db.prepare('SELECT id FROM anggota WHERE nis = ? AND id != ?').get(newNis, id);
     if (dup) return res.status(400).json({ status: 'error', message: `NIS "${newNis}" sudah dipakai anggota lain` });
 
-    db.prepare(`
-      UPDATE anggota SET
-        nis = ?, nama = ?, jenis = ?, kelas = ?,
-        jenis_kelamin = ?, no_hp = ?, alamat = ?, status = ?,
-        tanggal_aktif_sampai = ?,
-        updated_at = CURRENT_TIMESTAMP
-      WHERE id = ?
-    `).run(
-      newNis,
-      (nama !== undefined ? String(nama).trim() : existing.nama),
-      jenis ?? existing.jenis,
-      kelas ?? existing.kelas,
-      jenis_kelamin ?? existing.jenis_kelamin,
-      no_hp ?? existing.no_hp,
-      alamat ?? existing.alamat,
-      status ?? existing.status,
-      tanggal_aktif_sampai !== undefined ? (tanggal_aktif_sampai || null) : existing.tanggal_aktif_sampai,
-      id
-    );
+    // Sinkronkan username akun login bila anggota sudah punya akun
+    const accounts = db.prepare('SELECT id, username, anggota_id FROM users WHERE anggota_id = ? ORDER BY id ASC').all(id);
+    const primary = accounts[0] || null;
+    let duplicateUserId = null;
+
+    if (primary && primary.username !== newNis) {
+      const clash = db.prepare('SELECT id, anggota_id FROM users WHERE username = ? AND id != ?').get(newNis, primary.id);
+      if (clash) {
+        if (Number(clash.anggota_id) === Number(id)) {
+          // Akun ganda hasil auto-register NIS baru untuk anggota yang sama
+          duplicateUserId = clash.id;
+        } else {
+          return res.status(400).json({
+            status: 'error',
+            message: `NIS "${newNis}" sudah dipakai akun login lain`
+          });
+        }
+      }
+    }
+
+    const doUpdate = db.transaction(() => {
+      db.prepare(`
+        UPDATE anggota SET
+          nis = ?, nama = ?, jenis = ?, kelas = ?,
+          jenis_kelamin = ?, no_hp = ?, alamat = ?, status = ?,
+          tanggal_aktif_sampai = ?,
+          updated_at = CURRENT_TIMESTAMP
+        WHERE id = ?
+      `).run(
+        newNis,
+        (nama !== undefined ? String(nama).trim() : existing.nama),
+        jenis ?? existing.jenis,
+        kelas ?? existing.kelas,
+        jenis_kelamin ?? existing.jenis_kelamin,
+        no_hp ?? existing.no_hp,
+        alamat ?? existing.alamat,
+        status ?? existing.status,
+        tanggal_aktif_sampai !== undefined ? (tanggal_aktif_sampai || null) : existing.tanggal_aktif_sampai,
+        id
+      );
+
+      if (primary && primary.username !== newNis) {
+        if (duplicateUserId) db.prepare('DELETE FROM users WHERE id = ?').run(duplicateUserId);
+        db.prepare('UPDATE users SET username = ? WHERE id = ?').run(newNis, primary.id);
+      }
+    });
+
+    doUpdate();
 
     const updated = db.prepare('SELECT * FROM anggota WHERE id = ?').get(id);
     res.json({ status: 'ok', message: 'Anggota berhasil diupdate', data: updated });
@@ -240,7 +313,7 @@ router.post('/import', (req, res) => {
       WHERE nis = @nis
     `);
 
-    const hasil = { sukses: 0, diperbarui: 0, duplikat: 0, gagal: 0, errors: [] };
+    const hasil = { sukses: 0, diperbarui: 0, duplikat: 0, gagal: 0, errors: [], kredensial: [] };
     const perubahan = []; // log detail untuk audit
 
     const insertMany = db.transaction((data) => {
@@ -257,6 +330,12 @@ router.post('/import', (req, res) => {
         const existing = check.get(nis);
 
         if (existing) {
+          // Buat akun bila anggota lama belum punya akun login
+          if (!hasAkun(existing.id)) {
+            const akun = createAkunForAnggota(existing);
+            if (akun) hasil.kredensial.push(akun);
+          }
+
           // Cek field per field
           const beda = [];
           const namaBaru  = nama;
@@ -303,7 +382,7 @@ router.post('/import', (req, res) => {
         } else {
           // NIS belum ada → INSERT baru
           try {
-            insert.run({
+            const info = insert.run({
               nis,
               nama,
               jenis: r.jenis || 'siswa',
@@ -314,6 +393,15 @@ router.post('/import', (req, res) => {
               tanggal_aktif_sampai: r.tanggal_aktif_sampai || null
             });
             hasil.sukses++;
+
+            // Langsung buatkan akun login dengan password acak
+            const akun = createAkunForAnggota({
+              id: info.lastInsertRowid,
+              nis,
+              nama,
+              jenis: r.jenis || 'siswa'
+            });
+            if (akun) hasil.kredensial.push(akun);
           } catch (e) {
             hasil.gagal++;
             hasil.errors.push(`Baris ${idx + 2} (${nis}): ${e.message}`);
@@ -337,35 +425,91 @@ router.post('/import', (req, res) => {
 });
 
 // ================================================================
-// POST /api/anggota/:id/reset-password — Reset password ke NIS awal
+// POST /api/anggota/akun-massal — Buat akun untuk semua anggota aktif
+// yang belum punya akun login (password acak, dikembalikan sekali)
+// ================================================================
+router.post('/akun-massal', (req, res) => {
+  try {
+    const rows = db.prepare(`
+      SELECT a.* FROM anggota a
+      LEFT JOIN users u ON u.anggota_id = a.id
+      WHERE a.status = 'aktif' AND u.id IS NULL
+      ORDER BY a.nama ASC
+    `).all();
+
+    const kredensial = [];
+    const dilewati = [];
+
+    const buatSemua = db.transaction(() => {
+      for (const a of rows) {
+        const akun = createAkunForAnggota(a);
+        if (akun) kredensial.push(akun);
+        else dilewati.push(a.nis);
+      }
+    });
+    buatSemua();
+
+    res.json({
+      status: 'ok',
+      message: `${kredensial.length} akun dibuat` +
+        (dilewati.length ? `, ${dilewati.length} dilewati (username sudah dipakai)` : ''),
+      total: kredensial.length,
+      kredensial,
+      dilewati
+    });
+  } catch (err) {
+    console.error('[POST /anggota/akun-massal error]', err.message, err.stack);
+    res.status(500).json({ status: 'error', message: 'Terjadi kesalahan pada server' });
+  }
+});
+
+// ================================================================
+// POST /api/anggota/:id/reset-password — Buat/reset password acak
 // ================================================================
 router.post('/:id/reset-password', (req, res) => {
   try {
     const id = req.params.id;
-    
-    // Ambil data anggota untuk mendapatkan NIS
-    const anggota = db.prepare('SELECT nis, nama FROM anggota WHERE id = ?').get(id);
+
+    // Ambil data anggota
+    const anggota = db.prepare('SELECT id, nis, nama, jenis FROM anggota WHERE id = ?').get(id);
     if (!anggota) return res.status(404).json({ status: 'error', message: 'Anggota tidak ditemukan' });
 
-    // Cek apakah anggota ini punya akun login
-    const user = db.prepare('SELECT id FROM users WHERE anggota_id = ?').get(id);
+    // SECURITY: Password baru berupa acak, bukan NIS yang mudah ditebak.
+    const user = db.prepare('SELECT id, username FROM users WHERE anggota_id = ?').get(id);
     if (!user) {
-      return res.status(404).json({ status: 'error', message: 'Akun login belum dibuat. Siswa belum pernah login.' });
+      // Belum punya akun → buatkan sekarang
+      const akun = createAkunForAnggota(anggota);
+      if (!akun) {
+        return res.status(409).json({
+          status: 'error',
+          message: `Username "${anggota.nis}" sudah dipakai akun lain. Periksa data akun terlebih dahulu.`
+        });
+      }
+      return res.json({
+        status: 'ok',
+        message: `Akun login untuk ${anggota.nama} berhasil dibuat.`,
+        akun
+      });
     }
 
-    // Hash NIS sebagai password baru
-    const { hash, salt } = db.hashPassword(anggota.nis);
+    const password = generatePassword();
+    const { hash, salt } = db.hashPassword(password);
 
-    // Update password & paksa ganti password saat login
     db.prepare(`
-      UPDATE users 
-      SET password_hash = ?, password_salt = ?, must_change_pw = 1 
+      UPDATE users
+      SET password_hash = ?, password_salt = ?, must_change_pw = 1
       WHERE id = ?
     `).run(hash, salt, user.id);
 
-    res.json({ 
-      status: 'ok', 
-      message: `Password ${anggota.nama} berhasil direset menjadi NIS (${anggota.nis}).` 
+    res.json({
+      status: 'ok',
+      message: `Password ${anggota.nama} berhasil direset.`,
+      akun: {
+        nis: anggota.nis,
+        nama: anggota.nama,
+        username: user.username,
+        password
+      }
     });
   } catch (err) {
     console.error('Reset Password Error:', err);

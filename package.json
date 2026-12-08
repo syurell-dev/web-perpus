@@ -9,9 +9,10 @@
   "scripts": {
     "start": "node server.js",
     "dev": "nodemon --ignore public/vendor/ --ignore database/ server.js",
-    "test": "node scripts/test-runner.js",
-    "test:auth": "node --test test/auth.test.js",
+    "test": "node --test --test-force-exit test/security.test.js test/auth.test.js",
+    "test:auth": "node --test --test-force-exit test/auth.test.js",
     "test:unit": "node --test test/security.test.js",
+    "test:alur": "node scripts/test-otomatis.js",
     "menu": "node scripts/menu.js"
   },
   "dependencies": {

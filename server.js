@@ -45,6 +45,11 @@ app.use(express.urlencoded({ extended: true, limit: '10mb' }));
 const PUBLIC_WHITELIST = ['/login.html', '/css/', '/js/', '/img/', '/vendor/', '/kiosk.html', '/api/kiosk/'];
 app.use((req, res, next) => {
   if (req.path === '/' || req.path.endsWith('.html')) return next();
+  // SECURITY: File upload tidak boleh diakses langsung tanpa login.
+  // PDF hanya dilayani lewat /api/digital/file/:id (wajib login).
+  if (req.path === '/uploads' || req.path.startsWith('/uploads/')) {
+    return res.status(404).send('Not found');
+  }
   return express.static(path.join(__dirname, 'public'))(req, res, next);
 });
 

@@ -53,6 +53,25 @@ router.post('/proses', (req, res) => {
       return res.status(400).json({ status: 'error', message: 'Data tidak lengkap' });
     }
 
+    // SECURITY/INTEGRITAS: normalisasi & validasi jumlah dari client
+    const bukuNormal = [];
+    const seen = new Set();
+    for (const item of buku_list) {
+      const bukuId = Number(item && item.buku_id);
+      const jml = Number(item && item.jumlah);
+      if (!Number.isInteger(bukuId) || bukuId < 1) {
+        return res.status(400).json({ status: 'error', message: 'Buku tidak valid' });
+      }
+      if (!Number.isInteger(jml) || jml < 1) {
+        return res.status(400).json({ status: 'error', message: 'Jumlah buku tidak valid' });
+      }
+      if (seen.has(bukuId)) {
+        return res.status(400).json({ status: 'error', message: 'Ada buku duplikat dalam daftar' });
+      }
+      seen.add(bukuId);
+      bukuNormal.push({ buku_id: bukuId, jumlah: jml });
+    }
+
     const anggota = db.prepare('SELECT * FROM anggota WHERE id = ?').get(anggota_id);
     if (!anggota) return res.status(400).json({ status: 'error', message: 'Anggota tidak ditemukan' });
 
@@ -64,7 +83,7 @@ router.post('/proses', (req, res) => {
     }
 
     const items = [];
-    for (const item of buku_list) {
+    for (const item of bukuNormal) {
       const detail = db.prepare(`
         SELECT pd.id AS detail_id, pd.jumlah, p.id AS peminjaman_id, p.tanggal_jatuh
         FROM peminjaman_detail pd
@@ -77,7 +96,7 @@ router.post('/proses', (req, res) => {
         if (today === detail.tanggal_jatuh && is_extend) {
           items.push({ action: 'perpanjang', detail_id: detail.detail_id, peminjaman_id: detail.peminjaman_id, buku_id: item.buku_id, jumlah: detail.jumlah });
         } else {
-          items.push({ action: 'kembali', detail_id: detail.detail_id, peminjaman_id: detail.peminjaman_id, buku_id: item.buku_id, jumlah: item.jumlah, is_late: today > detail.tanggal_jatuh });
+          items.push({ action: 'kembali', detail_id: detail.detail_id, peminjaman_id: detail.peminjaman_id, buku_id: item.buku_id, jumlah: Math.min(item.jumlah, detail.jumlah), is_late: today > detail.tanggal_jatuh });
         }
             } else {
         // PINJAM BUKU BARU
@@ -88,6 +107,13 @@ router.post('/proses', (req, res) => {
     const perpanjangItems = items.filter(i => i.action === 'perpanjang');
     const kembaliItems = items.filter(i => i.action === 'kembali');
     const pinjamItems  = items.filter(i => i.action === 'pinjam');
+
+    // Samakan aturan batas buku dengan jalur peminjaman manual
+    const maxBuku = parseInt((db.prepare('SELECT value FROM pengaturan WHERE key=?').get('max_buku_per_pinjam') || {}).value || '3', 10);
+    const totalPinjamBaru = pinjamItems.reduce((s, i) => s + i.jumlah, 0);
+    if (totalPinjamBaru > maxBuku) {
+      return res.status(400).json({ status: 'error', message: `Maksimal ${maxBuku} buku per transaksi` });
+    }
 
     for (const item of pinjamItems) {
       const b = db.prepare('SELECT judul, stok_tersedia FROM buku WHERE id = ?').get(item.buku_id);

@@ -7,9 +7,14 @@ const SESSION_TTL_MS = 8 * 60 * 60 * 1000; // 8 jam
 const sessions = new Map();                // sessionId → { userId, username, role, anggota_id, mustChangePw, expiresAt }
 
 // Rate limit login: IP → { count, blockedUntil }
+// Di jaringan sekolah banyak siswa berbagi satu IP, jadi batas IP dibuat longgar.
 const loginAttempts = new Map();
-const MAX_ATTEMPTS = 5;
+const MAX_ATTEMPTS = 25;
 const BLOCK_MS = 5 * 60 * 1000; // 5 menit
+
+// Rate limit login per username/NIS → { count, blockedUntil }
+const userAttempts = new Map();
+const MAX_USER_ATTEMPTS = 5;
 
 function createSession(user) {
   const id = crypto.randomBytes(32).toString('hex');
@@ -55,36 +60,69 @@ function getSession(req) {
   return session;
 }
 
-function setSessionCookie(res, id) {
-  res.setHeader('Set-Cookie',
-    `sid=${id}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${SESSION_TTL_MS / 1000}`);
+// SECURITY: Cookie Secure otomatis saat diakses via HTTPS (mis. tunnel/reverse proxy)
+function isSecureRequest(req) {
+  if (!req) return false;
+  if (req.secure) return true;
+  const proto = String(req.headers['x-forwarded-proto'] || '').split(',')[0].trim().toLowerCase();
+  return proto === 'https';
 }
 
-function clearSessionCookie(res) {
-  res.setHeader('Set-Cookie', 'sid=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0');
+function sessionCookieAttrs(req) {
+  return '; HttpOnly; SameSite=Strict; Path=/' + (isSecureRequest(req) ? '; Secure' : '');
+}
+
+function setSessionCookie(res, id, req) {
+  res.setHeader('Set-Cookie',
+    `sid=${id}${sessionCookieAttrs(req)}; Max-Age=${SESSION_TTL_MS / 1000}`);
+}
+
+function clearSessionCookie(res, req) {
+  res.setHeader('Set-Cookie', `sid=${sessionCookieAttrs(req)}; Max-Age=0`);
 }
 
 // ================================================================
 // Rate limit
 // ================================================================
-function checkRateLimit(ip) {
+function getActiveRecord(map, key) {
   const now = Date.now();
-  const rec = loginAttempts.get(ip);
-  if (!rec) return true;
-  if (rec.blockedUntil && now < rec.blockedUntil) return false;
-  if (rec.blockedUntil && now >= rec.blockedUntil) { loginAttempts.delete(ip); return true; }
-  return true;
+  const rec = map.get(key);
+  if (!rec) return null;
+  if (rec.blockedUntil && now >= rec.blockedUntil) { map.delete(key); return null; }
+  if (!rec.blockedUntil && rec.updatedAt && now - rec.updatedAt > BLOCK_MS) { map.delete(key); return null; }
+  return rec;
 }
 
-function recordFail(ip) {
+function bumpAttempts(map, key, max) {
   const now = Date.now();
-  const rec = loginAttempts.get(ip) || { count: 0, blockedUntil: 0 };
+  const rec = getActiveRecord(map, key) || { count: 0, blockedUntil: 0, updatedAt: now };
   rec.count++;
-  if (rec.count >= MAX_ATTEMPTS) { rec.blockedUntil = now + BLOCK_MS; rec.count = 0; }
-  loginAttempts.set(ip, rec);
+  rec.updatedAt = now;
+  if (rec.count >= max) { rec.blockedUntil = now + BLOCK_MS; rec.count = 0; }
+  map.set(key, rec);
 }
+
+function normalizeUserKey(username) {
+  return String(username || '').trim().toLowerCase();
+}
+
+function checkRateLimit(ip) {
+  const rec = getActiveRecord(loginAttempts, ip);
+  return !(rec && rec.blockedUntil && Date.now() < rec.blockedUntil);
+}
+
+function recordFail(ip) { bumpAttempts(loginAttempts, ip, MAX_ATTEMPTS); }
 
 function resetAttempts(ip) { loginAttempts.delete(ip); }
+
+function checkUserRateLimit(username) {
+  const rec = getActiveRecord(userAttempts, normalizeUserKey(username));
+  return !(rec && rec.blockedUntil && Date.now() < rec.blockedUntil);
+}
+
+function recordUserFail(username) { bumpAttempts(userAttempts, normalizeUserKey(username), MAX_USER_ATTEMPTS); }
+
+function resetUserAttempts(username) { userAttempts.delete(normalizeUserKey(username)); }
 
 // ================================================================
 // CSRF — verifikasi Origin untuk non-GET
@@ -180,12 +218,18 @@ function requireAdmin(req, res, next) {
   next();
 }
 
-// SECURITY: Cleanup expired sessions (M1)
+// SECURITY: Cleanup expired sessions & rate-limit entries (M1)
 setInterval(() => {
   const now = Date.now();
   for (const [id, session] of sessions.entries()) {
     if (now - session.lastSeenAt > SESSION_TTL_MS) {
       sessions.delete(id);
+    }
+  }
+  for (const map of [loginAttempts, userAttempts]) {
+    for (const [key, rec] of map.entries()) {
+      const expired = rec.blockedUntil ? now >= rec.blockedUntil : (rec.updatedAt && now - rec.updatedAt > BLOCK_MS);
+      if (expired) map.delete(key);
     }
   }
 }, 60 * 60 * 1000);
@@ -194,5 +238,6 @@ module.exports = {
   createSession, destroySession, destroySessionsByRole, getSession,
   setSessionCookie, clearSessionCookie,
   checkRateLimit, recordFail, resetAttempts,
+  checkUserRateLimit, recordUserFail, resetUserAttempts,
   checkCSRF, requireAuth, requireAdmin, requireRole
 };

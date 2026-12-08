@@ -182,33 +182,45 @@ router.post('/', (req, res) => {
     }
 
     const maxBuku = parseInt(getSetting('max_buku_per_pinjam', '3'), 10);
-    const totalBuku = buku_list.reduce((s, b) => s + (parseInt(b.jumlah) || 1), 0);
-    if (totalBuku > maxBuku) {
-      return res.status(400).json({ status: 'error', message: `Maksimal ${maxBuku} buku per transaksi` });
-    }
 
     const tglPinjam = tanggal_pinjam || todayStr();
     const lamaPinjam = parseInt(getSetting('lama_pinjam_default', '7'), 10);
     const tglJatuh = addDays(tglPinjam, lamaPinjam);
 
+    // SECURITY/INTEGRITAS: validasi jumlah & buku dari client
     const bukuMap = {};
+    const seen = new Set();
+    let totalBuku = 0;
     for (const item of buku_list) {
-      const b = db.prepare('SELECT * FROM buku WHERE id = ?').get(item.buku_id);
-      if (!b) return res.status(400).json({ status: 'error', message: `Buku ID ${item.buku_id} tidak ditemukan` });
-      const jml = parseInt(item.jumlah) || 1;
-      if (jml < 1) return res.status(400).json({ status: 'error', message: `Jumlah buku "${b.judul}" minimal 1` });
+      const bukuId = Number(item.buku_id);
+      const jml = Number(item.jumlah);
+
+      if (!Number.isInteger(bukuId) || bukuId < 1) {
+        return res.status(400).json({ status: 'error', message: 'Buku tidak valid' });
+      }
+      if (!Number.isInteger(jml) || jml < 1) {
+        return res.status(400).json({ status: 'error', message: 'Jumlah buku tidak valid' });
+      }
+      if (seen.has(bukuId)) {
+        return res.status(400).json({ status: 'error', message: 'Ada buku duplikat dalam daftar' });
+      }
+      seen.add(bukuId);
+
+      const b = db.prepare('SELECT * FROM buku WHERE id = ?').get(bukuId);
+      if (!b) return res.status(400).json({ status: 'error', message: `Buku ID ${bukuId} tidak ditemukan` });
       if (b.stok_tersedia < jml) {
         return res.status(400).json({
           status: 'error',
           message: `Stok "${b.judul}" tidak cukup. Tersedia: ${b.stok_tersedia}, diminta: ${jml}`
         });
       }
-      bukuMap[item.buku_id] = { buku: b, jumlah: jml };
+
+      bukuMap[bukuId] = { buku: b, jumlah: jml };
+      totalBuku += jml;
     }
 
-    const idList = buku_list.map(b => b.buku_id);
-    if (new Set(idList).size !== idList.length) {
-      return res.status(400).json({ status: 'error', message: 'Ada buku duplikat dalam daftar' });
+    if (totalBuku > maxBuku) {
+      return res.status(400).json({ status: 'error', message: `Maksimal ${maxBuku} buku per transaksi` });
     }
 
     const kodePinjam = generateKodePinjam(tglPinjam);
@@ -234,8 +246,7 @@ router.post('/', (req, res) => {
         WHERE id = ?
       `);
 
-      for (const item of buku_list) {
-        const { buku, jumlah } = bukuMap[item.buku_id];
+      for (const { buku, jumlah } of Object.values(bukuMap)) {
         insertDetail.run(peminjamanId, buku.id, jumlah);
         updateStok.run(jumlah, buku.id);
       }

@@ -208,8 +208,9 @@ async function submitForm(e) {
       await apiPut('/anggota/' + id, payload);
       toast('Anggota berhasil diupdate', 'success');
     } else {
-      await apiPost('/anggota', payload);
-      toast('Anggota berhasil ditambahkan', 'success');
+      const res = await apiPost('/anggota', payload);
+      toast(res.message || 'Anggota berhasil ditambahkan', 'success');
+      if (res.akun) showAkunModal(res.akun);
     }
     closeModal();
     loadAnggota();
@@ -399,9 +400,16 @@ async function prosesImport() {
             </ul>
           </details>
         ` : ''}
+        ${hasil.kredensial && hasil.kredensial.length ? `
+          <div class="mt-3 text-xs text-indigo-700 bg-indigo-50 border border-indigo-200 rounded-lg p-3">
+            ${hasil.kredensial.length} akun login dibuat dengan password acak. File <b>kredensial-akun.csv</b> otomatis diunduh.
+          </div>
+        ` : ''}
       </div>
     `;
   if (window.lucide) lucide.createIcons();
+
+    if (hasil.kredensial && hasil.kredensial.length) downloadKredensial(hasil.kredensial);
 
 
     toast(`Import: ${hasil.sukses} baru, ${hasil.diperbarui || 0} diperbarui, ${hasil.duplikat} sama, ${hasil.gagal} gagal`, 'success');    loadAnggota();
@@ -571,6 +579,7 @@ async function startBulkImport() {
   const total = students.length;
   const BATCH_SIZE = 100;
     let processed = 0, sukses = 0, diperbarui = 0, duplikat = 0, gagal = 0;
+  const kredensial = [];
 
   for (let i = 0; i < total; i += BATCH_SIZE) {
     const batch = students.slice(i, i + BATCH_SIZE);
@@ -580,6 +589,7 @@ async function startBulkImport() {
       diperbarui += res.hasil.diperbarui || 0;
       duplikat   += res.hasil.duplikat;
       gagal      += res.hasil.gagal;
+      if (Array.isArray(res.hasil.kredensial)) kredensial.push(...res.hasil.kredensial);
     } catch (err) {
       gagal += batch.length;
     }
@@ -596,6 +606,8 @@ async function startBulkImport() {
 
   progressText.textContent = '✅ Import selesai!';
   progressBar.style.background = '#10b981';
+
+  if (kredensial.length) downloadKredensial(kredensial);
 
   resultEl.classList.remove('hidden');
   resultEl.innerHTML = `
@@ -621,6 +633,10 @@ async function startBulkImport() {
           <div class="text-[10px] text-slate-500 uppercase font-semibold">Gagal</div>
         </div>
       </div>
+      ${kredensial.length ? `<div class="mt-3 text-xs text-indigo-700 bg-indigo-50 border border-indigo-200 rounded-lg p-3">
+        <i data-lucide="key-round" class="w-4 h-4 inline"></i>
+        ${kredensial.length} akun login dibuat dengan password acak. File <b>kredensial-akun.csv</b> otomatis diunduh — cetak dan bagikan ke anggota.
+      </div>` : ''}
     </div>
   `;
   if (window.lucide) lucide.createIcons();
@@ -633,12 +649,119 @@ async function startBulkImport() {
 }
 
 async function resetPassword(id, nama) {
-  const yakin = confirm(`Reset password untuk "${nama}"?\n\nPassword akan kembali menjadi NIS mereka, dan mereka wajib menggantinya saat login.`);
+  const yakin = confirm(`Buat/reset password acak untuk "${nama}"?\n\nPassword lama tidak berlaku lagi dan password baru hanya ditampilkan sekali.`);
   if (!yakin) return;
 
   try {
     const res = await apiPost(`/anggota/${id}/reset-password`, {});
+    if (res.akun) showAkunModal(res.akun);
     toast(res.message, 'success');
+  } catch (err) {
+    toast(err.message, 'error');
+  }
+}
+
+// ================================================================
+// AKUN LOGIN — tampilkan kredensial, salin, cetak kartu, unduh CSV
+// ================================================================
+function showAkunModal(akun) {
+  if (!akun) return;
+  document.getElementById('akun-nama').textContent = akun.nama || '';
+  document.getElementById('akun-username').textContent = akun.username || akun.nis || '';
+  document.getElementById('akun-password').textContent = akun.password || '';
+  document.getElementById('modal-akun').classList.remove('hidden');
+  if (window.lucide) lucide.createIcons();
+}
+
+async function salinAkun() {
+  const nama = document.getElementById('akun-nama').textContent;
+  const username = document.getElementById('akun-username').textContent;
+  const password = document.getElementById('akun-password').textContent;
+  const teks = `Nama: ${nama}\nUsername/NIS: ${username}\nPassword: ${password}`;
+
+  try {
+    await navigator.clipboard.writeText(teks);
+    toast('Kredensial disalin', 'success');
+  } catch (err) {
+    toast('Gagal menyalin otomatis. Silakan salin manual.', 'error');
+  }
+}
+
+function cetakKartuAkun() {
+  const nama = document.getElementById('akun-nama').textContent;
+  const username = document.getElementById('akun-username').textContent;
+  const password = document.getElementById('akun-password').textContent;
+
+  const w = window.open('', '_blank', 'width=640,height=460');
+  if (!w) return toast('Popup diblokir. Izinkan popup untuk mencetak kartu.', 'error');
+
+  w.document.open();
+  w.document.write(`<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <title>Kartu Akun - ${escapeHtml(nama)}</title>
+  <style>
+    * { box-sizing: border-box; }
+    body { font-family: Arial, Helvetica, sans-serif; margin: 0; padding: 24px; color: #1e293b; }
+    .card { border: 2px solid #1e293b; border-radius: 12px; padding: 20px 24px; max-width: 420px; }
+    .school { font-size: 11px; letter-spacing: 1.5px; text-transform: uppercase; color: #64748b; margin-bottom: 12px; }
+    h1 { font-size: 18px; margin: 0 0 16px; }
+    .row { display: flex; justify-content: space-between; gap: 16px; padding: 6px 0; border-bottom: 1px dashed #cbd5e1; font-size: 14px; }
+    .row:last-of-type { border-bottom: none; }
+    .label { color: #64748b; }
+    .value { font-weight: 700; text-align: right; }
+    .password { font-family: 'Courier New', monospace; font-size: 20px; letter-spacing: 2px; color: #1d4ed8; }
+    .note { margin-top: 14px; font-size: 11px; color: #92400e; background: #fffbeb; border: 1px solid #fde68a; padding: 8px 10px; border-radius: 6px; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <div class="school">Perpustakaan Sekolah</div>
+    <h1>Kartu Akun Anggota</h1>
+    <div class="row"><span class="label">Nama</span><span class="value">${escapeHtml(nama)}</span></div>
+    <div class="row"><span class="label">Username / NIS</span><span class="value">${escapeHtml(username)}</span></div>
+    <div class="row"><span class="label">Password</span><span class="value password">${escapeHtml(password)}</span></div>
+    <div class="note">Simpan kartu ini baik-baik. Anda wajib mengganti password saat login pertama.</div>
+  </div>
+</body>
+</html>`);
+  w.document.close();
+  w.focus();
+  setTimeout(() => { try { w.print(); } catch (e) {} }, 400);
+}
+
+function csvCell(v) {
+  const s = String(v === null || v === undefined ? '' : v);
+  return /[",\n\r]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+}
+
+function downloadKredensial(list) {
+  if (!list || !list.length) return;
+  const lines = ['nis,nama,username,password'];
+  for (const k of list) {
+    lines.push([k.nis, k.nama, k.username, k.password].map(csvCell).join(','));
+  }
+  const blob = new Blob(['\uFEFF' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = 'kredensial-akun-' + new Date().toISOString().slice(0, 10) + '.csv';
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+async function buatAkunMassal() {
+  const yakin = confirm('Buat akun login (password acak) untuk semua anggota aktif yang belum punya akun?\n\nFile kredensial akan diunduh otomatis setelah selesai.');
+  if (!yakin) return;
+
+  try {
+    const res = await apiPost('/anggota/akun-massal', {});
+    if (res.kredensial && res.kredensial.length) downloadKredensial(res.kredensial);
+    toast(res.message, 'success');
+    loadAnggota();
   } catch (err) {
     toast(err.message, 'error');
   }
@@ -687,6 +810,14 @@ document.addEventListener('DOMContentLoaded', () => {
   document.getElementById('bulk-file')?.addEventListener('change', updateBulkPreview);
   document.getElementById('btn-start-bulk')?.addEventListener('click', startBulkImport);
 
+  // Akun login (kredensial)
+  document.getElementById('btn-akun-massal')?.addEventListener('click', buatAkunMassal);
+  document.getElementById('btn-close-akun')?.addEventListener('click', () => {
+    document.getElementById('modal-akun').classList.add('hidden');
+  });
+  document.getElementById('btn-copy-akun')?.addEventListener('click', salinAkun);
+  document.getElementById('btn-print-akun')?.addEventListener('click', cetakKartuAkun);
+
   // Export
   document.getElementById('btn-export').addEventListener('click', () => {
     window.location.href = '/api/anggota/export';
@@ -731,11 +862,12 @@ document.addEventListener('DOMContentLoaded', () => {
       closeModal();
       closeImportModal();
       document.getElementById('modal-hapus').classList.add('hidden');
+      document.getElementById('modal-akun').classList.add('hidden');
     }
   });
 
   // Klik backdrop untuk tutup
-  ['modal', 'modal-hapus', 'modal-import'].forEach(id => {
+  ['modal', 'modal-hapus', 'modal-import', 'modal-akun'].forEach(id => {
     const el = document.getElementById(id);
     el.addEventListener('click', (e) => {
       if (e.target.id === id) el.classList.add('hidden');

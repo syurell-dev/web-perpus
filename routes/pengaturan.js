@@ -230,6 +230,28 @@ router.post('/restore', upload.single('database_file'), (req, res) => {
     }
     console.log('✅ Header SQLite valid');
 
+    // SECURITY: Validasi isi database sebelum menimpa DB lama
+    try {
+      const Database = require('better-sqlite3');
+      const vdb = new Database(req.file.path, { readonly: true });
+      try {
+        const tables = new Set(
+          vdb.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all().map(t => t.name)
+        );
+        const wajib = ['users', 'anggota', 'buku', 'peminjaman', 'peminjaman_detail', 'pengaturan'];
+        const hilang = wajib.filter(t => !tables.has(t));
+        if (hilang.length) {
+          throw new Error(`tabel ${hilang.join(', ')} tidak ditemukan`);
+        }
+      } finally {
+        vdb.close();
+      }
+      console.log('✅ Struktur database valid');
+    } catch (vErr) {
+      fs.unlink(req.file.path, () => {});
+      return res.status(400).json({ status: 'error', message: 'File database ditolak: ' + vErr.message });
+    }
+
     const dbSizeBefore = fs.existsSync(DB_PATH) ? fs.statSync(DB_PATH).size : 0;
     console.log('Ukuran DB sebelum:', dbSizeBefore, 'bytes');
 

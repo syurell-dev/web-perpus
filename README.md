@@ -70,7 +70,8 @@ Aplikasi perpustakaan sekolah berbasis web yang dirancang khusus untuk **SMPN 1 
 Aplikasi ini telah melewati tahap *security hardening*:
 - **Autentikasi**: Login dengan session cookie (`HttpOnly`, `SameSite=Strict`).
 - **Password hashing**: Menggunakan `crypto.scrypt` dengan salt per user.
-- **Rate limit**: Maksimal 5 percobaan login gagal per 5 menit.
+- **Rate limit**: Maksimal 5 percobaan login gagal per akun (dan 25 per IP) dalam 5 menit.
+- **Akun siswa/guru**: Dibuat oleh admin dengan password acak (bukan NIS) dan wajib diganti saat login pertama. Password hanya ditampilkan sekali untuk dicetak sebagai kartu akun. Login tidak lagi membuat akun otomatis.
 - **CSRF & XSS Protection**: Verifikasi Origin + sanitasi DOM (bebas dari inline `onclick`).
 - **CSV Injection**: Netralisasi sel yang diawali karakter formula (`=`, `+`, `-`, `@`).
 - **Localhost only**: Server bind ke `127.0.0.1` secara default.
@@ -104,6 +105,9 @@ npm install
 
 # Jalankan development server (auto-reload)
 npm run dev
+
+# Atau buka menu interaktif: status server, backup DB, tes, audit, dll.
+npm run menu
 ```
 
 ---
@@ -111,7 +115,7 @@ npm run dev
 ## Cara Pakai
 
 1. **Login**: Buka `http://localhost:3000`, masukkan password admin yang muncul di CMD (jika pertama kali).
-2. **Tambah Data**: Masuk ke menu **Buku** atau **Anggota** untuk menambah data satu per satu, atau gunakan tombol **Import CSV** untuk data massal.
+2. **Tambah Data**: Masuk ke menu **Buku** atau **Anggota** untuk menambah data satu per satu, atau gunakan tombol **Import CSV** untuk data massal. Akun login anggota (password acak) otomatis dibuat dan dapat dicetak sebagai kartu dari tombol **Akun Massal**.
 3. **Peminjaman Manual**: Buka menu **Peminjaman** → klik **Peminjaman Baru** → cari anggota & buku → Simpan.
 4. **Peminjaman via Scan**: Buka menu **Scan Mode** → scan semua barcode buku → scan kartu anggota → otomatis tersimpan.
 5. **Pengembalian**: Cukup scan buku yang dikembalikan lalu scan kartu anggota di **Scan Mode**.

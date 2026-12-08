@@ -4,6 +4,14 @@ const db = require('../db');
 const multer = require('multer');
 const path = require('path');
 const fs = require('fs');
+const auth = require('../middleware/auth');
+
+// SECURITY: Pastikan path file tetap di dalam folder upload (anti path traversal)
+function resolveUploadPath(fileUrl) {
+  const full = path.resolve(__dirname, '..', 'public', '.' + fileUrl);
+  const root = path.resolve(UPLOAD_DIR) + path.sep;
+  return full.startsWith(root) ? full : null;
+}
 
 // SECURITY: Validasi magic bytes PDF (M3)
 function isPdf(filePath) {
@@ -62,7 +70,8 @@ router.get('/file/:id', (req, res) => {
     const buku = db.prepare('SELECT file_url FROM buku_digital WHERE id = ?').get(req.params.id);
     if (!buku) return res.status(404).json({ status: 'error', message: 'Buku tidak ditemukan' });
 
-    const filePath = path.join(__dirname, '..', 'public', buku.file_url);
+    const filePath = resolveUploadPath(buku.file_url || '');
+    if (!filePath) return res.status(404).json({ status: 'error', message: 'File tidak valid' });
     if (!fs.existsSync(filePath)) return res.status(404).json({ status: 'error', message: 'File fisik tidak ditemukan' });
 
     // SECURITY: Attachment headers (M3)
@@ -77,7 +86,7 @@ router.get('/file/:id', (req, res) => {
 });
 
 // POST /api/digital — Upload buku baru (Khusus Admin)
-router.post('/', (req, res) => {
+router.post('/', auth.requireAdmin, (req, res) => {
   upload.single('file_pdf')(req, res, function (err) {
     if (err instanceof multer.MulterError) {
       return res.status(400).json({ status: 'error', message: `Upload gagal: ${err.message}` });
@@ -113,15 +122,15 @@ router.post('/', (req, res) => {
 });
 
 // DELETE /api/digital/:id — Hapus buku (Khusus Admin)
-router.delete('/:id', (req, res) => {
+router.delete('/:id', auth.requireAdmin, (req, res) => {
   try {
     // Gunakan file_url
     const buku = db.prepare('SELECT file_url FROM buku_digital WHERE id = ?').get(req.params.id);
     if (!buku) return res.status(404).json({ status: 'error', message: 'Buku tidak ditemukan' });
 
     if (buku.file_url) {
-      const filePath = path.join(__dirname, '..', 'public', buku.file_url);
-      if (fs.existsSync(filePath)) {
+      const filePath = resolveUploadPath(buku.file_url);
+      if (filePath && fs.existsSync(filePath)) {
         try {
           fs.unlinkSync(filePath);
         } catch (fileErr) {
