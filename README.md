@@ -4,7 +4,7 @@
 
 **Aplikasi web manajemen perpustakaan sekolah — modern, cepat, dan mudah dipakai.**
 
-[![Version](https://img.shields.io/badge/version-1.2.0-blue?style=flat-square)](https://github.com/syurell-dev/web-perpus/releases)
+[![Version](https://img.shields.io/badge/version-1.5.0-blue?style=flat-square)](https://github.com/syurell-dev/web-perpus/releases)
 [![Platform](https://img.shields.io/badge/platform-Windows-0078D4?style=flat-square&logo=windows)](https://github.com/syurell-dev/web-perpus/releases)
 [![Node](https://img.shields.io/badge/node-%3E%3D22-339933?style=flat-square&logo=node.js)](https://nodejs.org/)
 [![License](https://img.shields.io/badge/license-Non--Commercial-red?style=flat-square)](#lisensi)
@@ -85,7 +85,7 @@ Aplikasi ini telah melewati tahap *security hardening*:
 Cocok untuk yang tidak mau ribet. **Tidak perlu install Node.js.**
 
 1. Buka halaman [**Releases**](https://github.com/syurell-dev/web-perpus/releases/latest)
-2. Download file **`app-v1.1.2.zip`**.
+2. Download file **`app-windows-v1.5.0.zip`** (Windows) atau **`app-linux-v1.5.0.zip`** (Linux).
 3. Extract ke folder manapun (misal `D:\Perpus`).
 4. Dobel-klik **`start.bat`**.
 5. Browser otomatis terbuka di `http://localhost:3000`.
