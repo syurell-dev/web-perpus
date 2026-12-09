@@ -8,6 +8,7 @@ const fs = require('fs');
 const path = require('path');
 const pkg = require('../package.json');
 const auth = require('../middleware/auth');
+const { isNodemon, spawnMaintenanceWorker } = require('../utils/maintenance');
 const DB_PATH = path.join(__dirname, '..', 'database', 'perpus.db');
 
 // Regex tanggal YYYY-MM-DD
@@ -194,19 +195,68 @@ const multer = require('multer');
 const os = require('os');
 
 // Simpan file upload sementara di folder tmp
-const upload = multer({ dest: os.tmpdir() });
+const upload = multer({
+  dest: os.tmpdir(),
+  limits: { fileSize: 512 * 1024 * 1024 }, // maksimal 512 MB
+});
+
+function hapusBackupLama() {
+  try {
+    const dir = path.dirname(DB_PATH);
+    const lama = fs.readdirSync(dir)
+      .filter(n => n.startsWith('perpus.db.old-'))
+      .map(n => ({ n, t: parseInt(n.split('.old-')[1], 10) || 0 }))
+      .sort((a, b) => b.t - a.t);
+    for (const item of lama.slice(3)) {
+      try { fs.unlinkSync(path.join(dir, item.n)); } catch (e) {}
+    }
+  } catch (e) { /* abaikan */ }
+}
 
 // ================================================================
 // POST /api/pengaturan/restore — Upload & Restore Database
+//
+// Penting: jangan process.exit tanpa menyalakan server lagi.
+// Worker pemeliharaan menunggu proses ini berhenti, lalu menjalankan
+// start.bat / start.sh sehingga aplikasi hidup kembali.
 // ================================================================
-router.post('/restore', upload.single('database_file'), (req, res) => {
+router.post('/restore', upload.single('database_file'), async (req, res) => {
+  const appDir = path.join(__dirname, '..');
+  const installDir = path.dirname(appDir);
+  let dbClosed = false;
+  let backupPath = null;
+  let copySelesai = false;
+
+  const hapusUpload = () => {
+    if (req.file && req.file.path) fs.unlink(req.file.path, () => {});
+  };
+
+  // Jika DB sudah ditutup, proses ini tidak bisa melayani request lagi.
+  // Pastikan server dinyalakan kembali oleh worker.
+  const gagalSetelahTutup = (message) => {
+    hapusUpload();
+    if (!res.headersSent) {
+      res.status(500).json({ status: 'error', message });
+    }
+    try {
+      spawnMaintenanceWorker({
+        mode: 'restart',
+        appDir,
+        installDir,
+        isDev: isNodemon(),
+        platform: process.platform,
+      });
+    } catch (e) {
+      console.error('[restore/restart]', e.message);
+    }
+    setTimeout(() => process.exit(1), 1200);
+  };
+
   try {
     if (!req.file) {
       return res.status(400).json({ status: 'error', message: 'File tidak ditemukan' });
     }
 
-    const fs = require('fs');
-    
     console.log('\n══════════════════════════════════════════');
     console.log('📥 RESTORE DATABASE DIMULAI');
     console.log('══════════════════════════════════════════');
@@ -224,7 +274,7 @@ router.post('/restore', upload.single('database_file'), (req, res) => {
     fs.readSync(fd, headerBuf, 0, 16, 0);
     fs.closeSync(fd);
     const header = headerBuf.toString('utf8', 0, 15);
-    
+
     if (header !== 'SQLite format 3') {
       throw new Error(`Bukan file SQLite valid. Header: "${header}"`);
     }
@@ -243,86 +293,122 @@ router.post('/restore', upload.single('database_file'), (req, res) => {
         if (hilang.length) {
           throw new Error(`tabel ${hilang.join(', ')} tidak ditemukan`);
         }
+        const cek = vdb.prepare('PRAGMA integrity_check').get();
+        const hasil = cek ? Object.values(cek)[0] : 'unknown';
+        if (String(hasil).toLowerCase() !== 'ok') {
+          throw new Error('Integritas database tidak valid: ' + hasil);
+        }
       } finally {
         vdb.close();
       }
       console.log('✅ Struktur database valid');
     } catch (vErr) {
-      fs.unlink(req.file.path, () => {});
+      hapusUpload();
       return res.status(400).json({ status: 'error', message: 'File database ditolak: ' + vErr.message });
     }
 
     const dbSizeBefore = fs.existsSync(DB_PATH) ? fs.statSync(DB_PATH).size : 0;
     console.log('Ukuran DB sebelum:', dbSizeBefore, 'bytes');
 
-    // Tutup koneksi
+    // Tutup koneksi agar file DB bisa diganti (khususnya di Windows).
     db.close();
+    dbClosed = true;
     console.log('🔒 DB ditutup');
 
-    // Delay agar file lepas dari lock Windows
-    setTimeout(() => {
-      try {
-        // Hapus WAL & SHM
-        [DB_PATH + '-wal', DB_PATH + '-shm'].forEach(f => {
-          if (fs.existsSync(f)) {
-            fs.unlinkSync(f);
-            console.log('🗑️ Dihapus:', path.basename(f));
-          }
-        });
+    // Beri jeda agar handle file benar-benar lepas.
+    await new Promise(resolve => setTimeout(resolve, 300));
 
-        // Simpan file lama sebagai safety
-        if (fs.existsSync(DB_PATH)) {
-          fs.copyFileSync(DB_PATH, DB_PATH + '.old-' + Date.now());
-          console.log('💾 File lama disimpan');
+    try {
+      // Hapus WAL & SHM lama
+      [DB_PATH + '-wal', DB_PATH + '-shm'].forEach(f => {
+        if (fs.existsSync(f)) {
+          fs.unlinkSync(f);
+          console.log('🗑️ Dihapus:', path.basename(f));
         }
+      });
 
-        // COPY FILE BARU
-        fs.copyFileSync(req.file.path, DB_PATH);
-        const dbSizeAfter = fs.statSync(DB_PATH).size;
-        console.log('📁 DB baru:', dbSizeAfter, 'bytes');
-
-        if (dbSizeAfter !== req.file.size) {
-          throw new Error(`Copy gagal! Upload: ${req.file.size}, DB: ${dbSizeAfter}`);
-        }
-        console.log('✅ Ukuran cocok');
-
-        // Verifikasi isi
-        try {
-          const Database = require('better-sqlite3');
-          const vdb = new Database(DB_PATH, { readonly: true });
-          const n = vdb.prepare('SELECT COUNT(*) as n FROM anggota').get().n;
-          vdb.close();
-          console.log(`✅ Verifikasi: ${n} anggota di DB baru`);
-        } catch (vErr) {
-          console.log('⚠️ Verifikasi gagal:', vErr.message);
-        }
-
-        fs.unlinkSync(req.file.path);
-
-        res.json({ 
-          status: 'ok', 
-          message: `Restore OK! ${dbSizeBefore} → ${dbSizeAfter} bytes. Server restart 2 detik...` 
-        });
-
-        // Force exit + touch
-        setTimeout(() => {
-          try {
-            const now = new Date();
-            fs.utimesSync(path.join(__dirname, '..', 'server.js'), now, now);
-          } catch (e) {}
-          process.exit(0);
-        }, 2000);
-
-      } catch (copyErr) {
-        console.error('❌ COPY GAGAL:', copyErr.message);
-        res.status(500).json({ status: 'error', message: copyErr.message });
-        setTimeout(() => process.exit(1), 1000);
+      // Simpan file lama sebagai safety
+      if (fs.existsSync(DB_PATH)) {
+        backupPath = DB_PATH + '.old-' + Date.now();
+        fs.copyFileSync(DB_PATH, backupPath);
+        console.log('💾 File lama disimpan');
       }
-    }, 500);
 
+      // COPY FILE BARU
+      fs.copyFileSync(req.file.path, DB_PATH);
+      const dbSizeAfter = fs.statSync(DB_PATH).size;
+      console.log('📁 DB baru:', dbSizeAfter, 'bytes');
+
+      if (dbSizeAfter !== req.file.size) {
+        throw new Error(`Copy gagal! Upload: ${req.file.size}, DB: ${dbSizeAfter}`);
+      }
+      console.log('✅ Ukuran cocok');
+
+      // Verifikasi isi
+      const Database = require('better-sqlite3');
+      const vdb = new Database(DB_PATH, { readonly: true });
+      try {
+        const n = vdb.prepare('SELECT COUNT(*) as n FROM anggota').get().n;
+        const cekTabel = vdb.prepare("SELECT COUNT(*) as n FROM sqlite_master WHERE type = 'table'").get().n;
+        if (cekTabel < 6) throw new Error('Jumlah tabel tidak lengkap');
+        console.log(`✅ Verifikasi: ${n} anggota, ${cekTabel} tabel di DB baru`);
+      } finally {
+        vdb.close();
+      }
+
+      copySelesai = true;
+      hapusUpload();
+      hapusBackupLama();
+
+      // Nyalakan server kembali lewat worker setelah proses ini berhenti.
+      spawnMaintenanceWorker({
+        mode: 'restart',
+        appDir,
+        installDir,
+        isDev: isNodemon(),
+        platform: process.platform,
+      });
+
+      if (isNodemon()) {
+        // Bantu nodemon mendeteksi perubahan agar restart.
+        try {
+          const now = new Date();
+          fs.utimesSync(path.join(appDir, 'server.js'), now, now);
+        } catch (e) {}
+      }
+
+      res.json({
+        status: 'ok',
+        message: `Restore berhasil (${dbSizeBefore} → ${dbSizeAfter} bytes). Server akan menyala kembali otomatis...`,
+      });
+
+      setTimeout(() => process.exit(0), 1200);
+    } catch (copyErr) {
+      console.error('❌ COPY GAGAL:', copyErr.message);
+
+      // Rollback ke database lama hanya jika penyalinan belum selesai.
+      if (!copySelesai && backupPath && fs.existsSync(backupPath)) {
+        try {
+          fs.copyFileSync(backupPath, DB_PATH);
+          console.log('↩️ Database lama dikembalikan');
+        } catch (rollbackErr) {
+          console.error('❌ Rollback gagal:', rollbackErr.message);
+        }
+      }
+
+      gagalSetelahTutup('Restore gagal: ' + copyErr.message);
+    }
   } catch (err) {
     console.error('❌ RESTORE GAGAL:', err.message);
-    res.status(500).json({ status: 'error', message: err.message });
+
+    if (dbClosed) {
+      gagalSetelahTutup(err.message);
+    } else {
+      hapusUpload();
+      if (!res.headersSent) {
+        res.status(500).json({ status: 'error', message: err.message });
+      }
+    }
   }
 });
 

@@ -353,7 +353,8 @@
       <div>
         <div style="font-size: 13px; font-weight: 700; color: #1e293b; margin-bottom: 4px;">Info Login Siswa & Guru</div>
         <div style="font-size: 12px; color: #475569; line-height: 1.5;">
-          Gunakan <b>NIS</b> sebagai Username dan Password untuk login pertama kali.
+          Gunakan <b>NIS</b> sebagai Username. Password awal diberikan oleh petugas perpustakaan dan wajib diganti saat login pertama.<br>
+          Belum punya password? Hubungi petugas perpustakaan.
         </div>
       </div>
     </div>
@@ -386,6 +387,13 @@
 
     if (location.search.includes('change=1')) {
       showMsg('Anda harus mengganti kata sandi terlebih dahulu.', 'info');
+    } else if (location.search.includes('restored=1')) {
+      showMsg('Restore database berhasil. Silakan login kembali.', 'info');
+    } else {
+      const versiBaru = new URLSearchParams(location.search).get('updated');
+      if (versiBaru && /^[0-9.]+$/.test(versiBaru)) {
+        showMsg('Aplikasi berhasil diperbarui ke v' + versiBaru + '. Silakan login kembali.', 'info');
+      }
     }
 
     form.addEventListener('submit', async (e) => {

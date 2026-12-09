@@ -1,81 +1,35 @@
+// ================================================================
+// routes/system.js — Cek & pasang update dari GitHub Releases
+// ================================================================
 const express = require('express');
 const router = express.Router();
-const https = require('https');
 const fs = require('fs');
+const os = require('os');
 const path = require('path');
-const { spawn } = require('child_process');
 const pkg = require('../package.json');
+const {
+  fetchLatestRelease,
+  findAsset,
+  isAllowedDownloadUrl,
+  downloadFile,
+  verifyZip,
+} = require('../utils/github-update');
+const { isNodemon, spawnMaintenanceWorker } = require('../utils/maintenance');
 
-const REPO = 'syurell-dev/web-perpus';
 const CURRENT_VERSION = pkg.version;
 
-// SECURITY: Hanya boleh download dari host GitHub (bukan URL sembarang).
-// Asset rilis GitHub biasanya redirect ke objects.githubusercontent.com.
-const ALLOWED_HOSTS = ['github.com', 'api.github.com', 'codeload.github.com', 'objects.githubusercontent.com'];
-
-function isAllowedDownloadUrl(urlStr) {
-  try {
-    const u = new URL(urlStr);
-    if (u.protocol !== 'https:') return false;
-    return ALLOWED_HOSTS.includes(u.hostname) || u.hostname.endsWith('.githubusercontent.com');
-  } catch (e) {
-    return false;
+// Bandingkan versi numerik sederhana: 1.10.0 > 1.9.0
+function compareVersions(a, b) {
+  const pa = String(a).replace(/^v/, '').split('.').map(n => parseInt(n, 10) || 0);
+  const pb = String(b).replace(/^v/, '').split('.').map(n => parseInt(n, 10) || 0);
+  const len = Math.max(pa.length, pb.length);
+  for (let i = 0; i < len; i++) {
+    const x = pa[i] || 0;
+    const y = pb[i] || 0;
+    if (x > y) return 1;
+    if (x < y) return -1;
   }
-}
-
-// Helper untuk download file (validasi URL di setiap redirect)
-function downloadFile(url, destPath, redirects = 0) {
-  return new Promise((resolve, reject) => {
-    if (!isAllowedDownloadUrl(url)) return reject(new Error('URL download tidak diizinkan'));
-    if (redirects > 5) return reject(new Error('Terlalu banyak redirect'));
-
-    https.get(url, { headers: { 'User-Agent': 'Web-Perpus-Updater' } }, (response) => {
-      const status = response.statusCode;
-
-      if ([301, 302, 303, 307, 308].includes(status)) {
-        const location = response.headers.location;
-        response.resume();
-        if (!location) return reject(new Error('Redirect tanpa lokasi'));
-        const nextUrl = new URL(location, url).toString();
-        return downloadFile(nextUrl, destPath, redirects + 1).then(resolve).catch(reject);
-      }
-
-      if (status !== 200) {
-        response.resume();
-        return reject(new Error(`Gagal download: HTTP ${status}`));
-      }
-
-      const file = fs.createWriteStream(destPath);
-      response.pipe(file);
-      file.on('finish', () => file.close(() => resolve()));
-      file.on('error', (err) => {
-        fs.unlink(destPath, () => {});
-        reject(err);
-      });
-    }).on('error', (err) => reject(err));
-  });
-}
-
-// Ambil rilis terbaru langsung dari GitHub API (sumber tepercaya)
-function fetchLatestRelease() {
-  return new Promise((resolve, reject) => {
-    https.get(`https://api.github.com/repos/${REPO}/releases/latest`, {
-      headers: { 'User-Agent': 'Web-Perpus-Updater', 'Accept': 'application/vnd.github+json' }
-    }, (response) => {
-      let data = '';
-      response.on('data', chunk => data += chunk);
-      response.on('end', () => {
-        try {
-          if (response.statusCode !== 200) {
-            return reject(new Error(`GitHub API: HTTP ${response.statusCode}`));
-          }
-          resolve(JSON.parse(data));
-        } catch (err) {
-          reject(new Error('Gagal memproses data dari GitHub'));
-        }
-      });
-    }).on('error', () => reject(new Error('Gagal terhubung ke GitHub')));
-  });
+  return 0;
 }
 
 // GET /api/system/check-update
@@ -83,23 +37,24 @@ router.get('/check-update', async (req, res) => {
   try {
     const release = await fetchLatestRelease();
     const latestVersion = String(release.tag_name || '').replace(/^v/, '');
+    const asset = findAsset(release);
 
-    if (latestVersion && latestVersion !== CURRENT_VERSION) {
-      const isWindows = process.platform === 'win32';
-      const assetName = isWindows ? `app-windows-v${latestVersion}.zip` : `app-linux-v${latestVersion}.zip`;
-      const asset = (release.assets || []).find(a => a.name === assetName);
-
-      if (asset) {
-        return res.json({
-          status: 'ok',
-          hasUpdate: true,
-          current: CURRENT_VERSION,
-          latest: latestVersion,
-          downloadUrl: asset.browser_download_url
-        });
-      }
+    if (latestVersion && asset && compareVersions(latestVersion, CURRENT_VERSION) > 0) {
+      return res.json({
+        status: 'ok',
+        hasUpdate: true,
+        current: CURRENT_VERSION,
+        latest: latestVersion,
+        downloadUrl: asset.browser_download_url,
+      });
     }
-    res.json({ status: 'ok', hasUpdate: false, current: CURRENT_VERSION });
+
+    res.json({
+      status: 'ok',
+      hasUpdate: false,
+      current: CURRENT_VERSION,
+      latest: latestVersion || CURRENT_VERSION,
+    });
   } catch (err) {
     res.status(500).json({ status: 'error', message: err.message });
   }
@@ -107,81 +62,62 @@ router.get('/check-update', async (req, res) => {
 
 // POST /api/system/apply-update
 router.post('/apply-update', async (req, res) => {
-  const isWindows = process.platform === 'win32';
-  const rootDir = path.join(__dirname, '..');
-  const tempZip = path.join(rootDir, 'update.zip');
+  const appDir = path.join(__dirname, '..');
+  const installDir = path.dirname(appDir);
+  const zipPath = path.join(os.tmpdir(), `web-perpus-update-${Date.now()}.zip`);
 
-  // SECURITY: Jangan pernah pakai downloadUrl dari client.
-  // Ambil ulang rilis terbaru dari GitHub API di server.
-  let downloadUrl;
   try {
+    // SECURITY: Jangan pernah pakai downloadUrl dari client.
+    // Ambil ulang rilis terbaru langsung dari GitHub API di server.
     const release = await fetchLatestRelease();
     const latestVersion = String(release.tag_name || '').replace(/^v/, '');
-    const assetName = `app-${isWindows ? 'windows' : 'linux'}-v${latestVersion}.zip`;
-    const asset = (release.assets || []).find(a => a.name === assetName);
+    const asset = findAsset(release);
 
     if (!asset) {
-      return res.status(404).json({ status: 'error', message: 'Aset update tidak ditemukan di rilis GitHub' });
+      return res.status(404).json({
+        status: 'error',
+        message: 'Aset update tidak ditemukan di rilis GitHub',
+      });
     }
-    downloadUrl = asset.browser_download_url;
-    if (!isAllowedDownloadUrl(downloadUrl)) {
+    if (compareVersions(latestVersion, CURRENT_VERSION) <= 0) {
+      return res.status(400).json({
+        status: 'error',
+        message: `Aplikasi sudah versi terbaru (v${CURRENT_VERSION})`,
+      });
+    }
+    if (!isAllowedDownloadUrl(asset.browser_download_url)) {
       return res.status(400).json({ status: 'error', message: 'URL update tidak valid' });
     }
+
+    // Unduh dulu. Baru kirim status OK setelah file benar-benar siap,
+    // supaya kegagalan unduh tidak lagi hilang diam-diam.
+    await downloadFile(asset.browser_download_url, zipPath);
+    const size = verifyZip(zipPath);
+
+    // Jalankan worker yang menunggu proses ini berhenti, menyalin file,
+    // lalu menyalakan server kembali.
+    spawnMaintenanceWorker({
+      mode: 'update',
+      appDir,
+      installDir,
+      zipPath,
+      isDev: isNodemon(),
+      platform: process.platform,
+    });
+
+    res.json({
+      status: 'ok',
+      message: `Update v${latestVersion} berhasil diunduh (${(size / 1024 / 1024).toFixed(1)} MB). Server akan restart otomatis...`,
+      version: latestVersion,
+    });
+
+    setTimeout(() => process.exit(0), 1200);
   } catch (err) {
-    return res.status(502).json({ status: 'error', message: 'Gagal mengambil info update: ' + err.message });
-  }
-
-  try {
-    res.json({ status: 'ok', message: 'Update sedang diunduh. Server akan restart otomatis...' });
-
-    // 1. Download ZIP
-    await downloadFile(downloadUrl, tempZip);
-
-    // 2. Buat script updater (BAT untuk Windows, SH untuk Linux)
-    if (isWindows) {
-      const batPath = path.join(rootDir, 'updater.bat');
-      const batScript = `
-@echo off
-timeout /t 3 /nobreak >nul
-powershell -command "Expand-Archive -Path 'update.zip' -DestinationPath 'update-temp' -Force"
-xcopy /s /y /i "update-temp\\*" ".\\" /EXCLUDE:exclude.txt
-rd /s /q update-temp
-del update.zip
-del exclude.txt
-del updater.bat
-start "" start.bat
-exit
-`;
-      // Buat file exclude agar folder database tidak tertimpa
-      fs.writeFileSync(path.join(rootDir, 'exclude.txt'), '\\database\\\n');
-      fs.writeFileSync(batPath, batScript);
-
-      // Jalankan script dan matikan server saat ini
-      spawn('cmd.exe', ['/c', 'start', 'updater.bat'], { detached: true, stdio: 'ignore' }).unref();
-    } else {
-      // Logic untuk Linux
-      const shPath = path.join(rootDir, 'updater.sh');
-      const shScript = `
-#!/bin/bash
-sleep 3
-unzip -o update.zip -d update-temp
-rsync -a --exclude 'database/' update-temp/ ./
-rm -rf update-temp update.zip updater.sh
-./start.sh
-`;
-      fs.writeFileSync(shPath, shScript);
-      fs.chmodSync(shPath, '755');
-      spawn('bash', [shPath], { detached: true, stdio: 'ignore' }).unref();
-    }
-
-    // Beri jeda sedikit agar response HTTP terkirim ke frontend
-    setTimeout(() => {
-      process.exit(0);
-    }, 1000);
-
-  } catch (err) {
-    if (fs.existsSync(tempZip)) fs.unlinkSync(tempZip);
+    try { if (fs.existsSync(zipPath)) fs.unlinkSync(zipPath); } catch (e) {}
     console.error('[apply-update]', err.message);
+    if (!res.headersSent) {
+      res.status(500).json({ status: 'error', message: 'Gagal update: ' + err.message });
+    }
   }
 });
 

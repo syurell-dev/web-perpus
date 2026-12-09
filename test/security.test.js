@@ -4,6 +4,7 @@
 const test = require('node:test');
 const assert = require('node:assert');
 const { escapeCSV } = require('../utils/csv');
+const { isAllowedDownloadUrl, findAsset } = require('../utils/github-update');
 
 test('escapeCSV: netralkan formula injection', () => {
   assert.strictEqual(escapeCSV('=SUM(A1:A10)'), "'=SUM(A1:A10)");
@@ -46,4 +47,28 @@ test('escapeCSV: nama dengan petik + formula di-netralkan', () => {
   const result = escapeCSV(nama);
   // Harus diawali petik tunggal (netralisasi formula)
   assert.ok(result.startsWith("'="));
+});
+
+test('isAllowedDownloadUrl: hanya host GitHub resmi via HTTPS', () => {
+  assert.ok(isAllowedDownloadUrl('https://github.com/a/b.zip'));
+  assert.ok(isAllowedDownloadUrl('https://api.github.com/repos/a/b/releases'));
+  assert.ok(isAllowedDownloadUrl('https://objects.githubusercontent.com/a.zip'));
+  assert.ok(isAllowedDownloadUrl('https://release-assets.githubusercontent.com/a.zip'));
+  assert.ok(!isAllowedDownloadUrl('https://evil.example.com/a.zip'));
+  assert.ok(!isAllowedDownloadUrl('http://github.com/a.zip'));
+  assert.ok(!isAllowedDownloadUrl('bukan url'));
+});
+
+test('findAsset: pilih ZIP sesuai platform rilis', () => {
+  const release = {
+    tag_name: 'v1.6.0',
+    assets: [
+      { name: 'app-windows-v1.6.0.zip', browser_download_url: 'https://github.com/win.zip' },
+      { name: 'app-linux-v1.6.0.zip', browser_download_url: 'https://github.com/linux.zip' }
+    ]
+  };
+  assert.strictEqual(findAsset(release, 'win32').browser_download_url, 'https://github.com/win.zip');
+  assert.strictEqual(findAsset(release, 'linux').browser_download_url, 'https://github.com/linux.zip');
+  assert.strictEqual(findAsset(release, 'win32').version, '1.6.0');
+  assert.strictEqual(findAsset({ tag_name: 'v1.6.0', assets: [] }, 'win32'), null);
 });

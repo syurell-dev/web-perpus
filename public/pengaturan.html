@@ -17,7 +17,7 @@
   <div class="flex min-h-screen">
 
     <!-- ============ SIDEBAR (DIKEMBALIKAN KE ASLI) ============ -->
-    <aside class="w-60 bg-slate-900 text-slate-100 flex-shrink-0 flex flex-col">
+    <aside class="w-60 bg-slate-900 text-slate-100 flex-shrink-0 flex flex-col h-screen sticky top-0">
       <div class="p-5 border-b border-slate-700">
         <div class="flex items-center gap-2">
           <img src="/img/logo.png" alt="Logo" style="width:42px;height:42px;object-fit:contain;background:#fff;border-radius:10px;padding:4px;flex-shrink:0;">
@@ -28,7 +28,7 @@
         </div>
       </div>
 
-      <nav class="flex-1 p-3 space-y-1 text-sm">
+      <nav class="flex-1 overflow-y-auto p-3 space-y-1 text-sm">
         <a href="/" class="flex items-center gap-3 px-3 py-2.5 rounded-lg hover:bg-slate-800 text-slate-300">
           <i data-lucide="layout-dashboard" class="w-5 h-5"></i> <span>Dashboard</span>
         </a>
@@ -55,11 +55,11 @@
         </a>
       </nav>
 
-      <div class="p-4 border-t border-slate-700">
+      <div class="p-4 border-t border-slate-700 flex-shrink-0">
         <button id="btn-logout-admin" class="w-full flex items-center justify-center gap-2 px-4 py-2.5 bg-red-500/10 hover:bg-red-500/20 text-red-400 rounded-lg text-sm font-medium transition mb-4 border border-red-500/20">
           <i data-lucide="log-out" class="w-4 h-4"></i> Logout
         </button>
-        <div class="text-center text-xs text-slate-500 app-version-text">v1.3.5</div>
+        <div class="text-center text-xs text-slate-500 app-version-text">v1.5.1</div>
       </div>
       
       <script>
@@ -205,6 +205,46 @@
                 <br><b>Tips:</b> gunakan jendela <i>incognito</i> atau perangkat/tablet lain agar sesi admin di komputer ini tidak tertimpa.
               </p>
             </div>
+          </div>
+
+          <!-- Keamanan Akun Admin -->
+          <div class="bg-white p-6 rounded-xl shadow-sm">
+            <h2 class="font-bold text-slate-800 mb-1 flex items-center gap-2">
+              <span><i data-lucide="shield-check"></i></span> Keamanan Akun Admin
+            </h2>
+            <p class="text-sm text-slate-500 mb-4">
+              Ganti password akun admin yang sedang login. Gunakan password baru saat login berikutnya.
+            </p>
+
+            <form id="form-password" class="space-y-4">
+              <div>
+                <label for="f-pw-lama" class="block text-sm font-medium text-slate-700 mb-1">Password Saat Ini</label>
+                <input type="password" id="f-pw-lama" required autocomplete="current-password"
+                  class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500">
+              </div>
+
+              <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div>
+                  <label for="f-pw-baru" class="block text-sm font-medium text-slate-700 mb-1">Password Baru</label>
+                  <input type="password" id="f-pw-baru" required minlength="8" autocomplete="new-password"
+                    placeholder="Minimal 8 karakter"
+                    class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500">
+                </div>
+                <div>
+                  <label for="f-pw-konfirmasi" class="block text-sm font-medium text-slate-700 mb-1">Konfirmasi Password Baru</label>
+                  <input type="password" id="f-pw-konfirmasi" required minlength="8" autocomplete="new-password"
+                    placeholder="Ketik ulang password baru"
+                    class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500">
+                </div>
+              </div>
+
+              <div class="flex justify-end pt-4 border-t border-slate-200">
+                <button type="submit" id="btn-simpan-password"
+                  class="px-5 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-sm font-medium flex items-center gap-2">
+                  <i data-lucide="save" class="w-4 h-4"></i> Simpan Password Baru
+                </button>
+              </div>
+            </form>
           </div>
 
           <!-- Kartu Anggota QR -->
@@ -395,7 +435,7 @@
             <dl class="space-y-2 text-sm">
               <div class="flex justify-between">
                 <dt class="text-slate-500">Versi Saat Ini</dt>
-                <dd class="font-medium text-slate-800" data-app-version>v1.1.2</dd>
+                <dd class="font-medium text-slate-800" data-app-version>v1.5.1</dd>
               </div>
             </dl>
             

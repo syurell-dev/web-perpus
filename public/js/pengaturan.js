@@ -15,6 +15,30 @@ function formatTanggalWaktu(str) {
   return `${d.getDate()} ${bulan[d.getMonth()]} ${d.getFullYear()} ${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')}`;
 }
 
+function sleep(ms) {
+  return new Promise(resolve => setTimeout(resolve, ms));
+}
+
+// Tunggu server hidup lagi setelah restart (update / restore).
+// Respons apa pun (termasuk 401) berarti server sudah menerima koneksi.
+async function tungguServerMenyala(timeoutMs = 180000) {
+  await sleep(4000);
+  const mulai = Date.now();
+  while (Date.now() - mulai < timeoutMs) {
+    try {
+      await fetch('/api/ping?_=' + Date.now(), {
+        cache: 'no-store',
+        credentials: 'same-origin'
+      });
+      return true;
+    } catch (err) {
+      // Server masih mati / restart, coba lagi.
+    }
+    await sleep(1500);
+  }
+  return false;
+}
+
 // ================================================================
 // LOAD
 // ================================================================
@@ -73,6 +97,43 @@ async function simpanPengaturan(e) {
   } finally {
     btn.disabled = false;
     btn.innerHTML = '<i data-lucide="save" class="w-4 h-4"></i> Simpan Pengaturan';
+    if (window.lucide) lucide.createIcons();
+  }
+}
+
+// ================================================================
+// GANTI PASSWORD ADMIN
+// ================================================================
+async function gantiPassword(e) {
+  e.preventDefault();
+
+  const lama = document.getElementById('f-pw-lama').value;
+  const baru = document.getElementById('f-pw-baru').value;
+  const konfirmasi = document.getElementById('f-pw-konfirmasi').value;
+
+  if (!lama) return toast('Password saat ini wajib diisi', 'warning');
+  if (baru.length < 8) return toast('Password baru minimal 8 karakter', 'warning');
+  if (baru !== konfirmasi) return toast('Konfirmasi password tidak cocok', 'warning');
+  if (baru === lama) return toast('Password baru harus berbeda dari password lama', 'warning');
+
+  const btn = document.getElementById('btn-simpan-password');
+  const original = btn.innerHTML;
+  btn.disabled = true;
+  btn.innerHTML = '<i data-lucide="loader" class="w-4 h-4 animate-spin"></i> Menyimpan...';
+  if (window.lucide) lucide.createIcons();
+
+  try {
+    const res = await apiPost('/auth/change-password', {
+      old_password: lama,
+      new_password: baru
+    });
+    toast(res.message || 'Password berhasil diubah', 'success');
+    document.getElementById('form-password').reset();
+  } catch (err) {
+    toast(err.message, 'error');
+  } finally {
+    btn.disabled = false;
+    btn.innerHTML = original;
     if (window.lucide) lucide.createIcons();
   }
 }
@@ -347,6 +408,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   await loadKioskAkun();
 
   document.getElementById('form-pengaturan').addEventListener('submit', simpanPengaturan);
+  document.getElementById('form-password')?.addEventListener('submit', gantiPassword);
 
   const formKiosk = document.getElementById('form-kiosk');
   if (formKiosk) formKiosk.addEventListener('submit', simpanKioskAkun);
@@ -411,9 +473,19 @@ document.addEventListener('DOMContentLoaded', async () => {
 
         if (!res.ok) throw new Error(data.message || 'Gagal restore');
 
-        alert("✅ " + data.message + "\n\nHalaman akan dimuat ulang.");
-        window.location.href = '/login.html';
-        
+        toast(data.message, 'success');
+        btn.innerHTML = `<div class="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin"></div> Menunggu server menyala...`;
+
+        const hidup = await tungguServerMenyala();
+        if (hidup) {
+          window.location.href = '/login.html?restored=1';
+        } else {
+          btn.disabled = false;
+          btn.innerHTML = originalText;
+          if (window.lucide) window.lucide.createIcons();
+          toast('Server belum merespons. Coba buka ulang halaman beberapa saat lagi.', 'warning');
+        }
+
       } catch (err) {
         console.error("❌ Error:", err);
         alert("❌ ERROR: " + err.message);
@@ -446,21 +518,32 @@ document.addEventListener('DOMContentLoaded', async () => {
           updateInfo.classList.remove('hidden');
           
           document.getElementById('btn-proses-update').addEventListener('click', async (e) => {
-            e.target.disabled = true;
-            e.target.innerHTML = 'Mengunduh...';
+            const btnUpdate = e.currentTarget;
+            btnUpdate.disabled = true;
+            btnUpdate.innerHTML = '<i data-lucide="loader" class="w-4 h-4 animate-spin"></i> Mengunduh...';
+            if (window.lucide) lucide.createIcons();
+
             try {
-              const updateRes = await apiPost('/system/apply-update', { 
-                downloadUrl: res.downloadUrl, 
-                latestVersion: res.latest 
-              });
-              alert(updateRes.message);
-              // Layar akan menunggu, server mati, diganti, dan server nyala lagi.
-              // Kita arahkan user untuk refresh dalam 10 detik
-              updateInfo.innerHTML = '<p class="text-slate-500 mt-2">Server sedang restart. Refresh halaman ini dalam 10 detik.</p>';
+              const updateRes = await apiPost('/system/apply-update', {});
+              updateInfo.innerHTML = `
+                <div class="text-left bg-emerald-50 text-emerald-800 p-3 rounded-lg border border-emerald-200 mt-2">
+                  <p class="font-bold mb-1">${escapeHtml(updateRes.message)}</p>
+                  <p class="text-[11px] flex items-center gap-1">
+                    <span class="inline-block w-3 h-3 border-2 border-emerald-600/30 border-t-emerald-600 rounded-full animate-spin"></span>
+                    Menunggu server menyala kembali...
+                  </p>
+                </div>`;
+
+              const hidup = await tungguServerMenyala();
+              if (hidup) {
+                window.location.href = '/login.html?updated=' + encodeURIComponent(updateRes.version || res.latest);
+              } else {
+                updateInfo.innerHTML = `<div class="text-amber-600 mt-2 text-left">Update terpasang, tetapi server belum merespons. Tutup lalu jalankan <b>start.bat</b> lagi.</div>`;
+              }
             } catch (err) {
-              alert('Gagal update: ' + err.message);
-              e.target.disabled = false;
-              e.target.innerHTML = 'Coba Lagi';
+              updateInfo.innerHTML = `<div class="text-red-500 mt-2 text-left">Gagal update: ${escapeHtml(err.message)}</div>`;
+              btnUpdate.disabled = false;
+              btnUpdate.innerHTML = 'Coba Lagi';
             }
           });
         } else {

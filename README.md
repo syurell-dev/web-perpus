@@ -4,7 +4,7 @@
 
 **Aplikasi web manajemen perpustakaan sekolah — modern, cepat, dan mudah dipakai.**
 
-[![Version](https://img.shields.io/badge/version-1.5.0-blue?style=flat-square)](https://github.com/syurell-dev/web-perpus/releases)
+[![Version](https://img.shields.io/badge/version-1.5.1-blue?style=flat-square)](https://github.com/syurell-dev/web-perpus/releases)
 [![Platform](https://img.shields.io/badge/platform-Windows-0078D4?style=flat-square&logo=windows)](https://github.com/syurell-dev/web-perpus/releases)
 [![Node](https://img.shields.io/badge/node-%3E%3D22-339933?style=flat-square&logo=node.js)](https://nodejs.org/)
 [![License](https://img.shields.io/badge/license-Non--Commercial-red?style=flat-square)](#lisensi)
@@ -72,6 +72,7 @@ Aplikasi ini telah melewati tahap *security hardening*:
 - **Password hashing**: Menggunakan `crypto.scrypt` dengan salt per user.
 - **Rate limit**: Maksimal 5 percobaan login gagal per akun (dan 25 per IP) dalam 5 menit.
 - **Akun siswa/guru**: Dibuat oleh admin dengan password acak (bukan NIS) dan wajib diganti saat login pertama. Password hanya ditampilkan sekali untuk dicetak sebagai kartu akun. Login tidak lagi membuat akun otomatis.
+- **Ganti password admin**: Bisa dilakukan kapan saja lewat menu **Pengaturan → Keamanan Akun Admin** (memasukkan password lama + password baru).
 - **CSRF & XSS Protection**: Verifikasi Origin + sanitasi DOM (bebas dari inline `onclick`).
 - **CSV Injection**: Netralisasi sel yang diawali karakter formula (`=`, `+`, `-`, `@`).
 - **Localhost only**: Server bind ke `127.0.0.1` secara default.
@@ -85,11 +86,11 @@ Aplikasi ini telah melewati tahap *security hardening*:
 Cocok untuk yang tidak mau ribet. **Tidak perlu install Node.js.**
 
 1. Buka halaman [**Releases**](https://github.com/syurell-dev/web-perpus/releases/latest)
-2. Download file **`app-windows-v1.5.0.zip`** (Windows) atau **`app-linux-v1.5.0.zip`** (Linux).
+2. Download file **`app-windows-v1.5.1.zip`** (Windows) atau **`app-linux-v1.5.1.zip`** (Linux).
 3. Extract ke folder manapun (misal `D:\Perpus`).
 4. Dobel-klik **`start.bat`**.
 5. Browser otomatis terbuka di `http://localhost:3000`.
-6. **Password admin akan muncul di jendela CMD** — catat dan segera ganti setelah login pertama.
+6. **Password admin awal** tertulis di file `database/password-admin-first-login.txt`. Buka file itu, catat password-nya, lalu login dan ganti saat diminta. File otomatis dihapus setelah password diganti.
 
 ### Opsi B — Development (Untuk Kontribusi)
 
@@ -114,7 +115,7 @@ npm run menu
 
 ## Cara Pakai
 
-1. **Login**: Buka `http://localhost:3000`, masukkan password admin yang muncul di CMD (jika pertama kali).
+1. **Login**: Buka `http://localhost:3000`. Jika baru pertama kali, pakai password admin dari file `database/password-admin-first-login.txt`; setelah login akan diminta mengganti password. Password bisa diganti lagi kapan saja di **Pengaturan → Keamanan Akun Admin**.
 2. **Tambah Data**: Masuk ke menu **Buku** atau **Anggota** untuk menambah data satu per satu, atau gunakan tombol **Import CSV** untuk data massal. Akun login anggota (password acak) otomatis dibuat dan dapat dicetak sebagai kartu dari tombol **Akun Massal**.
 3. **Peminjaman Manual**: Buka menu **Peminjaman** → klik **Peminjaman Baru** → cari anggota & buku → Simpan.
 4. **Peminjaman via Scan**: Buka menu **Scan Mode** → scan semua barcode buku → scan kartu anggota → otomatis tersimpan.
