@@ -22,3 +22,5 @@ repomix.config.json
 repomix-output.xml
 repomix-output*.xml
 database/*.txt
+# Graphify knowledge graph (dibuat ulang oleh `graphify update .`)
+graphify-out/
