@@ -2,40 +2,123 @@
 <html lang="id">
 <head>
   <meta charset="UTF-8">
-  
-  <title>Barcode ISBN Buku</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Label Barcode Eksemplar</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="/vendor/lucide.min.js"></script>
-  <script>if(window.lucide) lucide.createIcons();</script>
-  <script>if(window.lucide) lucide.createIcons();</script>
   <script src="/vendor/JsBarcode.all.min.js"></script>
-  <style>
-    .bc-card {
-      display: inline-block; width: 280px; padding: 12px; margin: 6px;
-      background: white; border: 1px solid #e2e8f0; border-radius: 8px;
-      text-align: center; vertical-align: top;
-    }
-    .bc-card .judul {
-      font-size: 11px; font-weight: 600; color: #1e293b;
-      height: 30px; overflow: hidden; margin-bottom: 6px;
-    }
-    .bc-card svg { max-width: 100%; display: block; margin: 0 auto; }
-    .bc-card .info {
-      font-size: 10px; color: #64748b; margin-top: 4px;
-      font-family: monospace;
-    }
-    .bc-card.no-isbn { background: #fef3c7; border-color: #fbbf24; }
-    .btn-icon { display: inline-block; vertical-align: -0.15em; }
-    @media print {
-      body { background: white !important; }
-      .no-print { display: none !important; }
-      .bc-card { border: 1px dashed #94a3b8; page-break-inside: avoid; }
-      .bc-card.no-isbn { background: white !important; }
-    }
-  </style>
   <link rel="stylesheet" href="/css/theme.css">
   <link rel="stylesheet" href="/css/pengingat.css">
   <link rel="stylesheet" href="/css/print.css" media="print">
+  <style>
+    /* ============================================================
+       LABEL KECIL (HEMAT) — banyak label per lembar A4
+       ============================================================ */
+    .label-grid.compact {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 2mm;
+      align-content: flex-start;
+    }
+    .label.compact {
+      width: 38mm;
+      height: 18mm;
+      box-sizing: border-box;
+      padding: 1mm;
+      background: #fff;
+      border: 1px dashed #cbd5e1;
+      border-radius: 2px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+      page-break-inside: avoid;
+    }
+    .label.compact .l-title {
+      width: 100%;
+      font-size: 5.5pt;
+      line-height: 1.1;
+      height: 6.5pt;
+      margin-bottom: 0.6mm;
+      color: #0f172a;
+      text-align: center;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .label.compact svg { max-width: 100%; height: auto; display: block; }
+
+    /* ============================================================
+       LABEL HALAMAN BUKU — lebih besar, ditempel di halaman dalam
+       ============================================================ */
+    .label-grid.halaman {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 3mm;
+    }
+    .label.halaman {
+      background: #fff;
+      border: 1px dashed #94a3b8;
+      border-radius: 3px;
+      padding: 3mm 3mm 2mm;
+      text-align: center;
+      page-break-inside: avoid;
+    }
+    .label.halaman .l-school {
+      font-size: 6.5pt;
+      letter-spacing: 0.4pt;
+      text-transform: uppercase;
+      color: #64748b;
+    }
+    .label.halaman .l-title {
+      font-size: 10pt;
+      font-weight: 700;
+      color: #0f172a;
+      line-height: 1.15;
+      margin-top: 1mm;
+      max-height: 24pt;
+      overflow: hidden;
+    }
+    .label.halaman .l-author {
+      font-size: 7pt;
+      color: #475569;
+      margin-bottom: 1.5mm;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .label.halaman .l-foot {
+      display: flex;
+      justify-content: space-between;
+      gap: 2mm;
+      font-family: 'Courier New', monospace;
+      font-size: 7pt;
+      color: #334155;
+      border-top: 0.5pt solid #e2e8f0;
+      margin-top: 1.5mm;
+      padding-top: 1mm;
+    }
+    .label.halaman svg { max-width: 100%; height: auto; display: block; margin: 0 auto; }
+
+    .label-grid:empty::after {
+      content: 'Tidak ada eksemplar untuk filter ini.';
+      display: block;
+      width: 100%;
+      text-align: center;
+      padding: 40px 0;
+      color: #94a3b8;
+      font-size: 14px;
+    }
+
+    @media print {
+      body { background: #fff !important; padding: 0 !important; }
+      .no-print { display: none !important; }
+      #print-area { max-width: none !important; margin: 0 !important; }
+      .label { border: 1px dashed #cbd5e1 !important; border-radius: 0 !important; }
+      @page { size: A4; margin: 6mm; }
+    }
+  </style>
 </head>
 <body class="bg-slate-100 p-6 min-h-screen">
 
@@ -50,9 +133,9 @@
         <div>
           <h1 class="text-2xl font-bold text-slate-800 flex items-center gap-2">
             <i data-lucide="tag" class="w-6 h-6 text-blue-600"></i>
-            Barcode ISBN Buku
+            Label Barcode Eksemplar
           </h1>
-          <p class="text-slate-500 text-sm">Scan pakai ISBN — fallback ke kode internal kalau tidak ada</p>
+          <p class="text-slate-500 text-sm">Setiap salinan fisik punya barcode unik sendiri</p>
         </div>
       </div>
 
@@ -65,31 +148,75 @@
         <button id="btn-print"
           class="inline-flex items-center gap-2 px-4 py-2.5 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-sm font-medium shadow-sm">
           <i data-lucide="printer" class="w-4 h-4"></i>
-          <span>Print</span>
+          <span>Print Label</span>
         </button>
       </div>
     </div>
 
+    <!-- Kontrol -->
+    <div class="no-print bg-white p-4 rounded-lg shadow-sm mb-4 flex flex-wrap gap-3 items-end">
+      <div class="flex-1 min-w-[220px]">
+        <label class="block text-xs font-medium text-slate-600 mb-1">Buku</label>
+        <select id="filter-buku"
+          class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500">
+          <option value="">Semua buku</option>
+        </select>
+      </div>
+      <div>
+        <label class="block text-xs font-medium text-slate-600 mb-1">Status salinan</label>
+        <select id="filter-status"
+          class="px-3 py-2 border border-slate-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500">
+          <option value="">Semua</option>
+          <option value="tersedia">Tersedia</option>
+          <option value="dipinjam">Dipinjam</option>
+          <option value="hilang">Hilang</option>
+          <option value="rusak">Rusak</option>
+        </select>
+      </div>
+      <div>
+        <label class="block text-xs font-medium text-slate-600 mb-1">Pencarian</label>
+        <input id="filter-search" type="text" placeholder="Judul / kode..."
+          class="px-3 py-2 border border-slate-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500">
+      </div>
+      <div>
+        <label class="block text-xs font-medium text-slate-600 mb-1">Ukuran label</label>
+        <select id="filter-mode"
+          class="px-3 py-2 border border-slate-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500">
+          <option value="compact">Kecil (hemat kertas)</option>
+          <option value="halaman">Halaman buku (besar)</option>
+        </select>
+      </div>
+      <label class="flex items-center gap-2 px-3 py-2 text-sm text-slate-700 bg-slate-50 border border-slate-200 rounded-lg cursor-pointer">
+        <input id="filter-belum" type="checkbox" class="accent-blue-600">
+        Hanya yang belum dicetak
+      </label>
+    </div>
+
     <!-- Info -->
-    <div class="no-print bg-blue-50 border border-blue-200 rounded-lg p-4 mb-6 text-sm text-blue-800">
+    <div class="no-print bg-blue-50 border border-blue-200 rounded-lg p-4 mb-4 text-sm text-blue-800">
       <div class="flex items-start gap-2">
         <i data-lucide="lightbulb" class="w-5 h-5 flex-shrink-0 mt-0.5"></i>
         <div>
-          <b>Info:</b>
-          <ul class="list-disc list-inside mt-1 text-blue-700 space-y-0.5">
-            <li><b>ISBN 13 digit</b> → barcode EAN-13 (standar internasional buku)</li>
-            <li><b>ISBN 10 digit / kosong</b> → barcode CODE128 (pakai kode internal)</li>
-            <li>Kartu warna <span class="bg-amber-200 px-1.5 rounded text-amber-900">kuning</span> = buku tanpa ISBN valid</li>
-          </ul>
+          <b>Info:</b> Barcode memakai <b>kode eksemplar</b> (contoh <span class="font-mono">BK-0001-01</span>) dengan CODE128 —
+          satu kode mewakili buku sekaligus salinan fisiknya, unik, dan tetap terbaca scanner. Label kecil 5 kolom per baris;
+          label halaman buku cocok ditempel di halaman identitas buku.
         </div>
       </div>
     </div>
 
-    <!-- Container Barcode -->
-    <div id="container">
-      <div class="text-center py-10 text-slate-400 flex items-center justify-center gap-2">
+    <div class="no-print mb-3 flex items-center justify-between text-sm">
+      <div id="info-jumlah" class="text-slate-500">Memuat data...</div>
+      <label class="flex items-center gap-2 text-slate-600 cursor-pointer">
+        <input id="auto-mark" type="checkbox" checked class="accent-blue-600">
+        Tandai sudah dicetak setelah print
+      </label>
+    </div>
+
+    <!-- Container Label -->
+    <div id="container" class="label-grid compact">
+      <div class="text-center py-10 text-slate-400 flex items-center justify-center gap-2" style="width:100%">
         <i data-lucide="loader" class="w-5 h-5 animate-spin"></i>
-        <span>Memuat data buku...</span>
+        <span>Memuat eksemplar...</span>
       </div>
     </div>
 
@@ -98,90 +225,157 @@
   <script src="/js/api.js"></script>
   <script src="/js/icons.js"></script>
   <script>
+    const state = {
+      all: [],
+      visible: [],
+      pendingMark: []
+    };
+
     function escapeHtml(str) {
       if (str == null) return '';
       return String(str).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#039;');
     }
 
-    async function load() {
-      const container = document.getElementById('container');
-      try {
-        const res = await apiGet('/buku', { limit: 500 });
-        const list = res.data || [];
+    async function loadData() {
+      const res = await apiGet('/eksemplar', { limit: 5000 });
+      state.all = res.data || [];
 
-        if (!list.length) {
-          container.innerHTML = `
-            <div class="text-center py-10 text-slate-400">
-              <i data-lucide="inbox" class="w-12 h-12 mx-auto mb-2 opacity-50"></i>
-              <div>Belum ada buku</div>
-            </div>`;
-          if (window.lucide) lucide.createIcons();
-          return;
-        }
-
-        container.innerHTML = '';
-
-        list.forEach((b, i) => {
-          const isbn = (b.isbn || '').replace(/[^0-9]/g, '');
-          let value, format, isFallback = false;
-
-          if (isbn.length === 13) {
-            value = isbn;
-            format = 'EAN13';
-          } else if (isbn.length === 10) {
-            value = isbn;
-            format = 'CODE128';
-          } else {
-            value = b.kode_buku;
-            format = 'CODE128';
-            isFallback = true;
-          }
-
-          const card = document.createElement('div');
-          card.className = 'bc-card' + (isFallback ? ' no-isbn' : '');
-          card.innerHTML = `
-            <div class="judul">${escapeHtml(b.judul)}</div>
-            <svg id="bc-${i}"></svg>
-            <div class="info">
-              ${isFallback
-                ? `Tidak ada ISBN &middot; pakai ${escapeHtml(b.kode_buku)}`
-                : `ISBN: ${isbn}`}
-            </div>
-          `;
-          container.appendChild(card);
-
-          try {
-            JsBarcode('#bc-' + i, value, {
-              format: format,
-              width: format === 'EAN13' ? 1.6 : 1.4,
-              height: 55,
-              displayValue: true,
-              fontSize: 12,
-              font: 'Courier New',
-              textMargin: 2,
-              margin: 4
-            });
-          } catch (e) {
-            document.getElementById('bc-' + i).outerHTML =
-              `<div style="color:red;font-size:10px;padding:20px 0;">Error: ${e.message}</div>`;
-          }
-        });
-      } catch (err) {
-        container.innerHTML = `
-          <div class="text-center py-10 text-red-500">
-            <i data-lucide="alert-circle" class="w-12 h-12 mx-auto mb-2"></i>
-            <div>${escapeHtml(err.message)}</div>
-          </div>`;
-        if (window.lucide) lucide.createIcons();
-      }
+      // Isi dropdown buku unik
+      const sel = document.getElementById('filter-buku');
+      const seen = new Map();
+      state.all.forEach(c => { if (!seen.has(c.buku_id)) seen.set(c.buku_id, c.judul); });
+      const opsi = [...seen.entries()].sort((a, b) => a[1].localeCompare(b[1], 'id'));
+      sel.innerHTML = '<option value="">Semua buku</option>' +
+        opsi.map(([id, judul]) => `<option value="${id}">${escapeHtml(judul)}</option>`).join('');
     }
 
-    document.getElementById('btn-print').addEventListener('click', () => window.print());
+    function getFiltered() {
+      const bukuId = document.getElementById('filter-buku').value;
+      const status = document.getElementById('filter-status').value;
+      const search = document.getElementById('filter-search').value.trim().toLowerCase();
+      const belum = document.getElementById('filter-belum').checked;
 
-    // Render Lucide setelah DOM siap
-    document.addEventListener('DOMContentLoaded', () => {
+      return state.all.filter(c => {
+        if (bukuId && String(c.buku_id) !== String(bukuId)) return false;
+        if (status && c.status !== status) return false;
+        if (belum && Number(c.label_cetak) === 1) return false;
+        if (search) {
+          const hay = `${c.judul || ''} ${c.kode_buku || ''} ${c.kode_eksemplar || ''}`.toLowerCase();
+          if (!hay.includes(search)) return false;
+        }
+        return true;
+      });
+    }
+
+    function cardHTML(c, idx, mode) {
+      if (mode === 'halaman') {
+        return `
+          <div class="label halaman">
+            <div class="l-school">Perpustakaan Sekolah</div>
+            <div class="l-title">${escapeHtml(c.judul)}</div>
+            <div class="l-author">${escapeHtml(c.penulis) || '—'}</div>
+            <svg id="bc-${idx}"></svg>
+            <div class="l-foot">
+              <span>${escapeHtml(c.kode_eksemplar)}</span>
+              <span>Salinan ${c.nomor_urut}</span>
+            </div>
+          </div>`;
+      }
+      return `
+        <div class="label compact">
+          <div class="l-title">${escapeHtml(c.judul)}</div>
+          <svg id="bc-${idx}"></svg>
+        </div>`;
+    }
+
+    function render() {
+      const container = document.getElementById('container');
+      const mode = document.getElementById('filter-mode').value;
+      const list = getFiltered();
+      state.visible = list;
+
+      container.className = 'label-grid ' + mode;
+
+      if (!list.length) {
+        container.innerHTML = '';
+        document.getElementById('info-jumlah').textContent = 'Tidak ada label untuk filter ini.';
+        if (window.lucide) lucide.createIcons();
+        return;
+      }
+
+      container.innerHTML = list.map((c, i) => cardHTML(c, i, mode)).join('');
+      document.getElementById('info-jumlah').textContent =
+        `${list.length} label · ${list.filter(c => Number(c.label_cetak) === 0).length} belum pernah dicetak`;
+
+      list.forEach((c, i) => {
+        try {
+          if (mode === 'halaman') {
+            JsBarcode('#bc-' + i, c.kode_eksemplar, {
+              format: 'CODE128', width: 1.8, height: 42,
+              displayValue: true, fontSize: 11, textMargin: 1,
+              font: 'Courier New', margin: 0, background: '#ffffff', lineColor: '#000000'
+            });
+          } else {
+            JsBarcode('#bc-' + i, c.kode_eksemplar, {
+              format: 'CODE128', width: 1.15, height: 27,
+              displayValue: true, fontSize: 9, textMargin: 0,
+              font: 'Courier New', margin: 0, background: '#ffffff', lineColor: '#000000'
+            });
+          }
+        } catch (e) {
+          const el = document.getElementById('bc-' + i);
+          if (el) el.outerHTML = `<div style="color:red;font-size:8px;padding:8px 0;">${escapeHtml(e.message)}</div>`;
+        }
+      });
+
       if (window.lucide) lucide.createIcons();
-      load();
+    }
+
+    async function markVisiblePrinted() {
+      const ids = state.pendingMark;
+      state.pendingMark = [];
+      if (!ids.length) return;
+      try {
+        await apiPost('/eksemplar/tandai-cetak', { ids });
+        ids.forEach(id => {
+          const c = state.all.find(x => x.id === id);
+          if (c) c.label_cetak = 1;
+        });
+        const info = document.getElementById('info-jumlah');
+        if (info) info.textContent = `${state.visible.length} label · ${state.visible.filter(c => Number(c.label_cetak) === 0).length} belum pernah dicetak`;
+      } catch (e) { /* diamkan: print tetap jalan */ }
+    }
+
+    document.addEventListener('DOMContentLoaded', async () => {
+      if (window.lucide) lucide.createIcons();
+
+      ['filter-buku', 'filter-status', 'filter-mode'].forEach(id => {
+        document.getElementById(id).addEventListener('change', render);
+      });
+      document.getElementById('filter-search').addEventListener('input', () => {
+        clearTimeout(window.__bcTimer);
+        window.__bcTimer = setTimeout(render, 250);
+      });
+      document.getElementById('filter-belum').addEventListener('change', render);
+
+      document.getElementById('btn-print').addEventListener('click', () => {
+        if (!state.visible.length) return;
+        state.pendingMark = document.getElementById('auto-mark').checked
+          ? state.visible.map(c => c.id)
+          : [];
+        window.print();
+      });
+
+      window.addEventListener('afterprint', markVisiblePrinted);
+
+      try {
+        await loadData();
+        render();
+      } catch (err) {
+        document.getElementById('container').innerHTML =
+          `<div class="text-center py-10 text-red-500" style="width:100%">${escapeHtml(err.message)}</div>`;
+        if (window.lucide) lucide.createIcons();
+      }
     });
   </script>
 

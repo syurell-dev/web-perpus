@@ -1,6 +1,7 @@
 const express = require('express');
 const router = express.Router();
 const db = require('../db');
+const eks = require('../utils/eksemplar');
 
 function todayStr() {
   const d = new Date();
@@ -13,6 +14,18 @@ function addDays(dateStr, days) {
   return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
 }
 
+// Susun data buku + daftar salinan yang tersedia (untuk auto-pilih di UI).
+function bukuPayload(buku) {
+  eks.ensureEksemplar(buku.id);
+  const tersedia = db.prepare(`
+    SELECT id, kode_eksemplar, nomor_urut FROM buku_eksemplar
+    WHERE buku_id = ? AND status = 'tersedia'
+    ORDER BY nomor_urut ASC, id ASC
+    LIMIT 100
+  `).all(buku.id);
+  return { ...buku, eksemplar_tersedia: tersedia };
+}
+
 // GET /api/scan/lookup/:kode
 router.get('/lookup/:kode', (req, res) => {
   try {
@@ -20,12 +33,47 @@ router.get('/lookup/:kode', (req, res) => {
     const kode = rawKode.toUpperCase();
     if (!kode) return res.status(400).json({ status: 'error', message: 'Kode kosong' });
 
-    let buku = db.prepare('SELECT * FROM buku WHERE UPPER(kode_buku) = ?').get(kode);
-    if (buku) return res.json({ status: 'ok', tipe: 'buku', data: buku });
+    // 1. Barcode eksemplar (kode salinan fisik) — prioritas tertinggi.
+    const copy = db.prepare(`
+      SELECT e.id, e.buku_id, e.kode_eksemplar, e.nomor_urut, e.status AS status_eksemplar,
+             b.kode_buku, b.judul, b.penulis, b.isbn, b.kategori, b.lokasi_rak
+      FROM buku_eksemplar e
+      JOIN buku b ON b.id = e.buku_id
+      WHERE UPPER(e.kode_eksemplar) = ?
+    `).get(kode);
 
+    if (copy) {
+      return res.json({
+        status: 'ok',
+        tipe: 'eksemplar',
+        data: {
+          id: copy.buku_id,
+          buku_id: copy.buku_id,
+          eksemplar_id: copy.id,
+          kode_eksemplar: copy.kode_eksemplar,
+          nomor_urut: copy.nomor_urut,
+          status_eksemplar: copy.status_eksemplar,
+          kode_buku: copy.kode_buku,
+          judul: copy.judul,
+          penulis: copy.penulis,
+          isbn: copy.isbn,
+          kategori: copy.kategori,
+          lokasi_rak: copy.lokasi_rak,
+          eksemplar_tersedia: copy.status_eksemplar === 'tersedia'
+            ? [{ id: copy.id, kode_eksemplar: copy.kode_eksemplar, nomor_urut: copy.nomor_urut }]
+            : []
+        }
+      });
+    }
+
+    // 2. Kode buku (judul) — auto pilih salinan tersedia di sisi UI.
+    let buku = db.prepare('SELECT * FROM buku WHERE UPPER(kode_buku) = ?').get(kode);
+    if (buku) return res.json({ status: 'ok', tipe: 'buku', data: bukuPayload(buku) });
+
+    // 3. ISBN
     if (/^\d{10,13}$/.test(kode)) {
       buku = db.prepare('SELECT * FROM buku WHERE isbn = ?').get(kode);
-      if (buku) return res.json({ status: 'ok', tipe: 'buku', data: buku });
+      if (buku) return res.json({ status: 'ok', tipe: 'buku', data: bukuPayload(buku) });
     }
 
     let nisKandidat = kode;
@@ -53,23 +101,33 @@ router.post('/proses', (req, res) => {
       return res.status(400).json({ status: 'error', message: 'Data tidak lengkap' });
     }
 
-    // SECURITY/INTEGRITAS: normalisasi & validasi jumlah dari client
+    // SECURITY/INTEGRITAS: normalisasi & validasi item dari client
     const bukuNormal = [];
     const seen = new Set();
     for (const item of buku_list) {
       const bukuId = Number(item && item.buku_id);
-      const jml = Number(item && item.jumlah);
+      const jml = Number(item && item.jumlah) || 1;
+      const eksemplarId = item && item.eksemplar_id !== undefined && item.eksemplar_id !== null && item.eksemplar_id !== ''
+        ? Number(item.eksemplar_id)
+        : null;
+
       if (!Number.isInteger(bukuId) || bukuId < 1) {
         return res.status(400).json({ status: 'error', message: 'Buku tidak valid' });
       }
       if (!Number.isInteger(jml) || jml < 1) {
         return res.status(400).json({ status: 'error', message: 'Jumlah buku tidak valid' });
       }
-      if (seen.has(bukuId)) {
-        return res.status(400).json({ status: 'error', message: 'Ada buku duplikat dalam daftar' });
+      if (eksemplarId !== null && (!Number.isInteger(eksemplarId) || eksemplarId < 1)) {
+        return res.status(400).json({ status: 'error', message: 'Eksemplar tidak valid' });
       }
-      seen.add(bukuId);
-      bukuNormal.push({ buku_id: bukuId, jumlah: jml });
+
+      // Salinan fisik berbeda boleh discan walau judulnya sama.
+      const key = eksemplarId !== null ? `E${eksemplarId}` : `B${bukuId}`;
+      if (seen.has(key)) {
+        return res.status(400).json({ status: 'error', message: 'Ada buku/eksemplar duplikat dalam daftar' });
+      }
+      seen.add(key);
+      bukuNormal.push({ buku_id: bukuId, jumlah: jml, eksemplar_id: eksemplarId });
     }
 
     const anggota = db.prepare('SELECT * FROM anggota WHERE id = ?').get(anggota_id);
@@ -84,23 +142,49 @@ router.post('/proses', (req, res) => {
 
     const items = [];
     for (const item of bukuNormal) {
-      const detail = db.prepare(`
-        SELECT pd.id AS detail_id, pd.jumlah, p.id AS peminjaman_id, p.tanggal_jatuh
-        FROM peminjaman_detail pd
-        JOIN peminjaman p ON p.id = pd.peminjaman_id
-        WHERE pd.buku_id = ? AND pd.status = 'dipinjam' AND p.anggota_id = ?
-        ORDER BY p.id DESC LIMIT 1
-      `).get(item.buku_id, anggota_id);
+      let detail;
+
+      if (item.eksemplar_id !== null) {
+        // Cari pinjaman aktif untuk salinan fisik ini.
+        detail = db.prepare(`
+          SELECT pd.id AS detail_id, pd.jumlah, pd.eksemplar_id, p.id AS peminjaman_id, p.tanggal_jatuh
+          FROM peminjaman_detail pd
+          JOIN peminjaman p ON p.id = pd.peminjaman_id
+          WHERE pd.eksemplar_id = ? AND pd.status = 'dipinjam' AND p.anggota_id = ?
+          ORDER BY p.id DESC LIMIT 1
+        `).get(item.eksemplar_id, anggota_id);
+
+        if (!detail) {
+          const copy = db.prepare('SELECT * FROM buku_eksemplar WHERE id = ?').get(item.eksemplar_id);
+          if (!copy || Number(copy.buku_id) !== item.buku_id) {
+            return res.status(400).json({ status: 'error', message: 'Eksemplar tidak ditemukan untuk buku ini' });
+          }
+          if (copy.status !== 'tersedia') {
+            return res.status(400).json({
+              status: 'error',
+              message: `Eksemplar ${copy.kode_eksemplar} berstatus ${copy.status} dan tidak bisa dipinjam`
+            });
+          }
+        }
+      } else {
+        detail = db.prepare(`
+          SELECT pd.id AS detail_id, pd.jumlah, pd.eksemplar_id, p.id AS peminjaman_id, p.tanggal_jatuh
+          FROM peminjaman_detail pd
+          JOIN peminjaman p ON p.id = pd.peminjaman_id
+          WHERE pd.buku_id = ? AND pd.status = 'dipinjam' AND p.anggota_id = ?
+          ORDER BY p.id DESC LIMIT 1
+        `).get(item.buku_id, anggota_id);
+      }
 
       if (detail) {
         if (today === detail.tanggal_jatuh && is_extend) {
-          items.push({ action: 'perpanjang', detail_id: detail.detail_id, peminjaman_id: detail.peminjaman_id, buku_id: item.buku_id, jumlah: detail.jumlah });
+          items.push({ action: 'perpanjang', detail_id: detail.detail_id, peminjaman_id: detail.peminjaman_id, buku_id: item.buku_id, eksemplar_id: detail.eksemplar_id, jumlah: detail.jumlah });
         } else {
-          items.push({ action: 'kembali', detail_id: detail.detail_id, peminjaman_id: detail.peminjaman_id, buku_id: item.buku_id, jumlah: Math.min(item.jumlah, detail.jumlah), is_late: today > detail.tanggal_jatuh });
+          items.push({ action: 'kembali', detail_id: detail.detail_id, peminjaman_id: detail.peminjaman_id, buku_id: item.buku_id, eksemplar_id: detail.eksemplar_id, jumlah: Math.min(item.jumlah, detail.jumlah), is_late: today > detail.tanggal_jatuh });
         }
-            } else {
+      } else {
         // PINJAM BUKU BARU
-        items.push({ action: 'pinjam', buku_id: item.buku_id, jumlah: item.jumlah });
+        items.push({ action: 'pinjam', buku_id: item.buku_id, jumlah: item.jumlah, eksemplar_id: item.eksemplar_id });
       }
     }
 
@@ -115,10 +199,38 @@ router.post('/proses', (req, res) => {
       return res.status(400).json({ status: 'error', message: `Maksimal ${maxBuku} buku per transaksi` });
     }
 
+    // Tentukan salinan fisik yang akan dipinjam (sebelum transaksi).
+    const pinjamPlan = [];
+    const usedCopies = new Set();
     for (const item of pinjamItems) {
-      const b = db.prepare('SELECT judul, stok_tersedia FROM buku WHERE id = ?').get(item.buku_id);
+      const b = db.prepare('SELECT * FROM buku WHERE id = ?').get(item.buku_id);
       if (!b) return res.status(400).json({ status: 'error', message: `Buku ID ${item.buku_id} tidak ditemukan` });
-      if (b.stok_tersedia < item.jumlah) return res.status(400).json({ status: 'error', message: `Stok "${b.judul}" tidak cukup` });
+      eks.ensureEksemplar(b.id);
+
+      let copies;
+      if (item.eksemplar_id !== null) {
+        const c = db.prepare('SELECT * FROM buku_eksemplar WHERE id = ? AND buku_id = ?').get(item.eksemplar_id, b.id);
+        if (!c) return res.status(400).json({ status: 'error', message: 'Eksemplar tidak ditemukan' });
+        if (c.status !== 'tersedia') {
+          return res.status(400).json({ status: 'error', message: `Eksemplar ${c.kode_eksemplar} tidak tersedia` });
+        }
+        if (usedCopies.has(c.id)) {
+          return res.status(400).json({ status: 'error', message: `Eksemplar ${c.kode_eksemplar} duplikat dalam daftar` });
+        }
+        copies = [c];
+      } else {
+        copies = db.prepare(`
+          SELECT * FROM buku_eksemplar
+          WHERE buku_id = ? AND status = 'tersedia'
+          ORDER BY nomor_urut ASC, id ASC
+        `).all(b.id).filter(c => !usedCopies.has(c.id)).slice(0, item.jumlah);
+        if (copies.length < item.jumlah) {
+          return res.status(400).json({ status: 'error', message: `Stok "${b.judul}" tidak cukup` });
+        }
+      }
+
+      for (const c of copies) usedCopies.add(c.id);
+      pinjamPlan.push({ buku: b, copies });
     }
 
     const doProcess = db.transaction(() => {
@@ -127,23 +239,43 @@ router.post('/proses', (req, res) => {
       for (const item of perpanjangItems) {
         const newDueDate = addDays(today, lamaPinjam);
         db.prepare(`UPDATE peminjaman SET tanggal_jatuh = ?, updated_at=CURRENT_TIMESTAMP WHERE id=?`).run(newDueDate, item.peminjaman_id);
-        const buku = db.prepare('SELECT judul, kode_buku FROM buku WHERE id = ?').get(item.buku_id);
+        const buku = db.prepare(`
+          SELECT b.judul, b.kode_buku, e.kode_eksemplar
+          FROM buku b LEFT JOIN buku_eksemplar e ON e.id = ?
+          WHERE b.id = ?
+        `).get(item.eksemplar_id, item.buku_id);
         hasil.perpanjangan.push({ ...buku, tanggal_jatuh_baru: newDueDate });
       }
 
       if (kembaliItems.length) {
         const updDetail = db.prepare(`UPDATE peminjaman_detail SET status='dikembalikan', tanggal_kembali=?, denda=? WHERE id=?`);
-        const updStok = db.prepare(`UPDATE buku SET stok_tersedia = stok_tersedia + ?, updated_at=CURRENT_TIMESTAMP WHERE id=?`);
         let kenaSanksi = false;
+        const bukuTersentuh = new Set();
 
         for (const item of kembaliItems) {
-          const denda = 0; 
+          const d = db.prepare('SELECT buku_id, jumlah, eksemplar_id FROM peminjaman_detail WHERE id = ?').get(item.detail_id);
+          const denda = 0;
           updDetail.run(today, denda, item.detail_id);
-          updStok.run(item.jumlah, item.buku_id);
-          const buku = db.prepare('SELECT judul, kode_buku FROM buku WHERE id = ?').get(item.buku_id);
+
+          if (d) {
+            if (d.eksemplar_id) eks.markTersedia(d.eksemplar_id);
+            else eks.releaseLegacyCopies(d.buku_id, d.jumlah);
+            bukuTersentuh.add(d.buku_id);
+          }
+
+          const buku = db.prepare(`
+            SELECT b.judul, b.kode_buku, e.kode_eksemplar
+            FROM peminjaman_detail pd
+            JOIN buku b ON b.id = pd.buku_id
+            LEFT JOIN buku_eksemplar e ON e.id = pd.eksemplar_id
+            WHERE pd.id = ?
+          `).get(item.detail_id);
+
           hasil.pengembalian.push({ ...buku, denda, hari_terlambat: 0 });
           if (item.is_late) kenaSanksi = true;
         }
+
+        for (const bid of bukuTersentuh) eks.syncStokBuku(bid);
 
         if (kenaSanksi) {
           const bannedUntil = addDays(today, 7);
@@ -179,15 +311,20 @@ router.post('/proses', (req, res) => {
 
         const info = db.prepare(`INSERT INTO peminjaman (kode_pinjam, anggota_id, tanggal_pinjam, tanggal_jatuh, status, catatan) VALUES (?, ?, ?, ?, 'dipinjam', ?)`).run(kodePinjam, anggota_id, today, tglJatuhStr, catatan);
         const pid = info.lastInsertRowid;
-        const insDetail = db.prepare(`INSERT INTO peminjaman_detail (peminjaman_id, buku_id, jumlah, status) VALUES (?, ?, ?, 'dipinjam')`);
-        const updStok = db.prepare(`UPDATE buku SET stok_tersedia = stok_tersedia - ?, updated_at=CURRENT_TIMESTAMP WHERE id=?`);
+        const insDetail = db.prepare(`INSERT INTO peminjaman_detail (peminjaman_id, buku_id, jumlah, status, eksemplar_id) VALUES (?, ?, 1, 'dipinjam', ?)`);
 
         const bukuInfo = [];
-        for (const item of pinjamItems) {
-          insDetail.run(pid, item.buku_id, item.jumlah);
-          updStok.run(item.jumlah, item.buku_id);
-          const b = db.prepare('SELECT judul, kode_buku FROM buku WHERE id = ?').get(item.buku_id);
-          bukuInfo.push(b);
+        for (const plan of pinjamPlan) {
+          for (const copy of plan.copies) {
+            insDetail.run(pid, plan.buku.id, copy.id);
+            eks.markDipinjam(copy.id);
+          }
+          eks.syncStokBuku(plan.buku.id);
+          bukuInfo.push({
+            judul: plan.buku.judul,
+            kode_buku: plan.buku.kode_buku,
+            eksemplar: plan.copies.map(c => c.kode_eksemplar)
+          });
         }
         hasil.peminjaman = { id: pid, kode_pinjam: kodePinjam, tanggal_pinjam: today, tanggal_jatuh: tglJatuhStr, buku: bukuInfo };
       }

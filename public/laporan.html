@@ -107,6 +107,9 @@
         <button id="tab-buku" class="flex items-center gap-2 px-4 py-2 font-medium text-slate-500 hover:text-slate-800 border-b-2 border-transparent -mb-px rounded-none">
           <i data-lucide="bar-chart-3" class="w-4 h-4"></i> Statistik Buku
         </button>
+        <button id="tab-eksemplar" class="flex items-center gap-2 px-4 py-2 font-medium text-slate-500 hover:text-slate-800 border-b-2 border-transparent -mb-px rounded-none">
+          <i data-lucide="tag" class="w-4 h-4"></i> Eksemplar
+        </button>
         <button id="tab-kunjungan" class="flex items-center gap-2 px-4 py-2 font-medium text-slate-500 hover:text-slate-800 border-b-2 border-transparent -mb-px rounded-none">
           <i data-lucide="users" class="w-4 h-4"></i> Buku Tamu
         </button>
@@ -164,6 +167,56 @@
       <section id="view-buku" class="hidden">
         <div class="flex gap-2 mb-3 no-print"><button id="btn-export-buku-csv" class="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-sm font-medium"><i data-lucide="download"></i> Export CSV</button></div>
         <div class="bg-white rounded-lg shadow-sm overflow-hidden"><div class="overflow-x-auto"><table class="w-full text-sm"><thead class="bg-slate-50 border-b border-slate-200"><tr class="text-left text-slate-600"><th class="px-4 py-3 font-semibold w-12">No</th><th class="px-4 py-3 font-semibold">Kode</th><th class="px-4 py-3 font-semibold">Judul</th><th class="px-4 py-3 font-semibold">Penulis</th><th class="px-4 py-3 font-semibold">Kategori</th><th class="px-4 py-3 font-semibold text-center">Stok</th><th class="px-4 py-3 font-semibold text-center">Total Dipinjam</th><th class="px-4 py-3 font-semibold text-center">Sedang Dipinjam</th></tr></thead><tbody id="tabel-buku-laporan"><tr><td colspan="8" class="px-4 py-10 text-center text-slate-400"><i data-lucide="loader"></i> Memuat data...</td></tr></tbody></table></div></div>
+      </section>
+
+      <!-- ============ TAB EKSEMPLAR (PER SALINAN FISIK) ============ -->
+      <section id="view-eksemplar" class="hidden">
+        <div class="grid grid-cols-2 md:grid-cols-5 gap-3 mb-4">
+          <div class="bg-white p-4 rounded-lg shadow-sm"><div class="text-xs text-slate-500 uppercase font-semibold">Total Salinan</div><div class="text-2xl font-bold text-slate-800" id="rekap-eks-total">0</div></div>
+          <div class="bg-white p-4 rounded-lg shadow-sm"><div class="text-xs text-slate-500 uppercase font-semibold">Tersedia</div><div class="text-2xl font-bold text-emerald-600" id="rekap-eks-tersedia">0</div></div>
+          <div class="bg-white p-4 rounded-lg shadow-sm"><div class="text-xs text-slate-500 uppercase font-semibold">Dipinjam</div><div class="text-2xl font-bold text-blue-600" id="rekap-eks-dipinjam">0</div></div>
+          <div class="bg-white p-4 rounded-lg shadow-sm"><div class="text-xs text-slate-500 uppercase font-semibold">Hilang</div><div class="text-2xl font-bold text-red-600" id="rekap-eks-hilang">0</div></div>
+          <div class="bg-white p-4 rounded-lg shadow-sm"><div class="text-xs text-slate-500 uppercase font-semibold">Rusak</div><div class="text-2xl font-bold text-amber-600" id="rekap-eks-rusak">0</div></div>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2 mb-3 no-print">
+          <input id="filter-eks-search" type="text" placeholder="Cari judul / kode eksemplar..."
+            class="px-3 py-2 border border-slate-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 min-w-[240px]">
+          <select id="filter-eks-status" class="px-3 py-2 border border-slate-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500">
+            <option value="">Semua Status</option>
+            <option value="tersedia">Tersedia</option>
+            <option value="dipinjam">Dipinjam</option>
+            <option value="hilang">Hilang</option>
+            <option value="rusak">Rusak</option>
+          </select>
+          <button id="btn-export-eksemplar" class="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-sm font-medium"><i data-lucide="download"></i> Export CSV</button>
+          <button id="btn-print-eksemplar" class="px-4 py-2 bg-slate-600 hover:bg-slate-700 text-white rounded-lg text-sm font-medium flex items-center gap-2">
+            <i data-lucide="printer" class="w-4 h-4"></i> Print PDF
+          </button>
+        </div>
+
+        <div class="bg-white rounded-lg shadow-sm overflow-hidden">
+          <div class="overflow-x-auto">
+            <table class="w-full text-sm">
+              <thead class="bg-slate-50 border-b border-slate-200">
+                <tr class="text-left text-slate-600">
+                  <th class="px-4 py-3 font-semibold w-12">No</th>
+                  <th class="px-4 py-3 font-semibold">Kode Eksemplar</th>
+                  <th class="px-4 py-3 font-semibold">Judul</th>
+                  <th class="px-4 py-3 font-semibold text-center">Salinan</th>
+                  <th class="px-4 py-3 font-semibold text-center">Status</th>
+                  <th class="px-4 py-3 font-semibold">Lokasi</th>
+                  <th class="px-4 py-3 font-semibold text-center">Total Dipinjam</th>
+                  <th class="px-4 py-3 font-semibold">Terakhir Dipinjam</th>
+                  <th class="px-4 py-3 font-semibold">Peminjam Aktif</th>
+                </tr>
+              </thead>
+              <tbody id="tabel-eksemplar">
+                <tr><td colspan="9" class="px-4 py-10 text-center text-slate-400">Buka tab untuk memuat data</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
       </section>
 
       <!-- ============ TAB KUNJUNGAN ============ -->

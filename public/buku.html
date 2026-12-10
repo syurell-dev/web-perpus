@@ -233,6 +233,63 @@
     </div>
   </div>
 
+  <!-- ============ MODAL EKSEMPLAR (SALINAN FISIK) ============ -->
+  <div id="modal-eksemplar" class="hidden fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
+    <div class="bg-white rounded-xl shadow-2xl w-full max-w-3xl max-h-[90vh] flex flex-col">
+      <div class="flex items-start justify-between p-5 border-b border-slate-200">
+        <div>
+          <h2 class="text-lg font-bold text-slate-800 flex items-center gap-2">
+            <i data-lucide="tag" class="w-5 h-5 text-blue-600"></i> Salinan Fisik
+          </h2>
+          <p id="eksemplar-judul" class="text-sm text-slate-500 mt-0.5"></p>
+        </div>
+        <button id="btn-close-eksemplar" class="text-slate-400 hover:text-slate-700 p-1" title="Tutup">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+
+      <div class="p-5 overflow-y-auto flex-1">
+        <div class="bg-blue-50 border border-blue-200 rounded-lg p-3 text-xs text-blue-800 mb-4 flex items-start gap-2">
+          <i data-lucide="info" class="w-4 h-4 flex-shrink-0 mt-0.5"></i>
+          <span>Setiap salinan punya barcode unik (mis. <span class="font-mono">BK-0001-01</span>).
+            Cetak labelnya di <a href="/barcode-buku.html" class="underline font-medium" target="_blank">halaman Label Barcode</a>.</span>
+        </div>
+
+        <div class="flex flex-wrap items-end gap-2 mb-4">
+          <div>
+            <label class="block text-xs font-medium text-slate-600 mb-1">Tambah salinan</label>
+            <input id="eksemplar-tambah" type="number" min="1" max="1000" value="1"
+              class="w-24 px-3 py-2 border border-slate-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500">
+          </div>
+          <button id="btn-tambah-eksemplar"
+            class="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-sm font-medium">
+            + Tambah
+          </button>
+          <div id="eksemplar-rekap" class="ml-auto text-sm text-slate-500"></div>
+        </div>
+
+        <div class="border border-slate-200 rounded-lg overflow-hidden">
+          <div class="overflow-x-auto">
+            <table class="w-full text-sm">
+              <thead class="bg-slate-50 border-b border-slate-200">
+                <tr class="text-left text-slate-600">
+                  <th class="px-3 py-2 font-semibold">Kode</th>
+                  <th class="px-3 py-2 font-semibold text-center">Salinan</th>
+                  <th class="px-3 py-2 font-semibold">Status</th>
+                  <th class="px-3 py-2 font-semibold">Lokasi Rak</th>
+                  <th class="px-3 py-2 font-semibold text-center">Aksi</th>
+                </tr>
+              </thead>
+              <tbody id="eksemplar-body">
+                <tr><td colspan="5" class="px-3 py-8 text-center text-slate-400">Memuat...</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <!-- ============ MODAL KONFIRMASI HAPUS ============ -->
   <div id="modal-hapus" class="hidden fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
     <div class="bg-white rounded-xl shadow-2xl w-full max-w-sm p-6 text-center">

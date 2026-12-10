@@ -221,7 +221,7 @@ function updateJatuhTempo() {
   document.getElementById('tanggal-jatuh').value = formatTanggal(jatuh) + ` (${state.settings.lamaPinjam} hari)`;
 }
 
-function tambahBarisBuku() {
+function tambahBarisBuku(copy = null) {
   state.bukuRowSeq++;
   const seq = state.bukuRowSeq;
   const rows = document.getElementById('buku-rows');
@@ -234,6 +234,7 @@ function tambahBarisBuku() {
       <input type="text" class="buku-search w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
         placeholder="Ketik judul / kode buku..." autocomplete="off">
       <input type="hidden" class="buku-id">
+      <input type="hidden" class="eksemplar-id">
       <div class="autocomplete-list hidden"></div>
       <div class="buku-info hidden mt-1 text-xs text-slate-500"></div>
     </div>
@@ -247,8 +248,27 @@ function tambahBarisBuku() {
   const searchEl = div.querySelector('.buku-search');
   const listEl = div.querySelector('.autocomplete-list');
   const hiddenId = div.querySelector('.buku-id');
+  const eksId = div.querySelector('.eksemplar-id');
   const infoEl = div.querySelector('.buku-info');
   const jumlahEl = div.querySelector('.buku-jumlah');
+
+  // Terapkan salinan fisik hasil scan ke baris ini (1 baris = 1 salinan).
+  div._applyCopy = (c) => {
+    hiddenId.value = c.id;
+    eksId.value = c.eksemplar_id || '';
+    searchEl.value = c.judul || '';
+    infoEl.classList.remove('hidden');
+    const kodeTampil = c.kode_eksemplar || c.kode_buku || '';
+    infoEl.innerHTML = `<i data-lucide="tag"></i> <b>${escapeHtml(kodeTampil)}</b>${c.penulis ? ' · ' + escapeHtml(c.penulis) : ''}`;
+    if (window.lucide) lucide.createIcons();
+
+    if (c.eksemplar_id) {
+      jumlahEl.value = 1;
+      jumlahEl.max = 1;
+      jumlahEl.readOnly = true;
+      jumlahEl.classList.add('bg-slate-100');
+    }
+  };
 
   setupAutocomplete(searchEl, listEl, async (q) => {
     const res = await apiGet('/buku', { search: q, limit: 8 });
@@ -259,11 +279,24 @@ function tambahBarisBuku() {
     }));
   }, (item) => {
     hiddenId.value = item.buku.id;
+    eksId.value = '';
     searchEl.value = item.buku.judul;
     infoEl.classList.remove('hidden');
     infoEl.innerHTML = `<i data-lucide="book-open"></i> <b>${escapeHtml(item.buku.kode_buku)}</b> · Stok tersedia: <b>${item.buku.stok_tersedia}</b>`;
     if (window.lucide) lucide.createIcons();
     jumlahEl.max = item.buku.stok_tersedia;
+    jumlahEl.readOnly = false;
+    jumlahEl.classList.remove('bg-slate-100');
+  });
+
+  // Mengetik manual setelah scan = lepas ikatan eksemplar.
+  searchEl.addEventListener('input', () => {
+    if (eksId.value) {
+      eksId.value = '';
+      jumlahEl.readOnly = false;
+      jumlahEl.max = '';
+      jumlahEl.classList.remove('bg-slate-100');
+    }
   });
 
   div.querySelector('.btn-hapus-row').addEventListener('click', () => {
@@ -274,6 +307,9 @@ function tambahBarisBuku() {
     }
     div.remove();
   });
+
+  if (copy) div._applyCopy(copy);
+  return div;
 }
 
 async function submitPeminjaman(e) {
@@ -286,9 +322,15 @@ async function submitPeminjaman(e) {
   const bukuList = [];
   for (const r of rows) {
     const id = r.querySelector('.buku-id').value;
+    const eksId = r.querySelector('.eksemplar-id')?.value || '';
     const jml = parseInt(r.querySelector('.buku-jumlah').value) || 1;
     if (!id) continue;
-    bukuList.push({ buku_id: Number(id), jumlah: jml });
+    if (eksId) {
+      // Salinan fisik spesifik (hasil scan)
+      bukuList.push({ buku_id: Number(id), eksemplar_id: Number(eksId), jumlah: 1 });
+    } else {
+      bukuList.push({ buku_id: Number(id), jumlah: jml });
+    }
   }
 
   if (!bukuList.length) return toast('Minimal 1 buku harus dipilih', 'error');
@@ -346,7 +388,12 @@ function renderDetail(p) {
       <tr class="border-b border-slate-100">
         <td class="px-3 py-3">
           <div class="font-medium text-slate-800">${escapeHtml(d.judul) || '-'}</div>
-          <div class="text-xs text-slate-400">${escapeHtml(d.kode_buku) || ''} · ${escapeHtml(d.penulis) || ''}</div>
+          <div class="text-xs text-slate-400">
+            ${escapeHtml(d.penulis) || ''}
+            ${d.kode_eksemplar
+              ? `<span class="ml-1 px-1.5 py-0.5 rounded bg-slate-100 font-mono text-slate-600">${escapeHtml(d.kode_eksemplar)}</span>`
+              : (d.kode_buku ? `<span class="ml-1 font-mono">${escapeHtml(d.kode_buku)}</span>` : '')}
+          </div>
         </td>
         <td class="px-3 py-3 text-center text-slate-600">${d.jumlah}</td>
         <td class="px-3 py-3 text-center">
@@ -473,6 +520,124 @@ async function kembalikanSemua() {
 }
 
 // ================================================================
+// SCAN BARCODE DI HALAMAN PEMINJAMAN
+// ================================================================
+async function prosesScanPinjam(kode) {
+  const raw = String(kode || '').trim();
+  if (!raw) return;
+
+  try {
+    const res = await apiGet('/scan/lookup/' + encodeURIComponent(raw));
+    const d = res.data;
+
+    // Scan kartu anggota -> pilih anggota otomatis.
+    if (res.tipe === 'anggota') {
+      document.getElementById('anggota-id').value = d.id;
+      document.getElementById('anggota-search').value = d.nama;
+      const info = document.getElementById('anggota-info');
+      info.classList.remove('hidden');
+      document.getElementById('anggota-nama-terpilih').textContent = d.nama;
+      document.getElementById('anggota-detail-terpilih').textContent =
+        `NIS: ${d.nis} ${d.kelas ? '· Kelas: ' + d.kelas : ''} · ${d.jenis}`;
+      toast(`Anggota: ${d.nama}`, 'success');
+      const dalam = document.getElementById('scan-buku');
+      if (dalam) dalam.focus();
+      return;
+    }
+
+    if (res.tipe === 'eksemplar' || res.tipe === 'buku') {
+      if (d.status_eksemplar === 'hilang' || d.status_eksemplar === 'rusak') {
+        return toast(`Eksemplar ${d.kode_eksemplar} berstatus ${d.status_eksemplar}`, 'error');
+      }
+
+      const used = [...document.querySelectorAll('.eksemplar-id')]
+        .map(el => el.value).filter(Boolean);
+
+      let copy;
+      if (res.tipe === 'eksemplar') {
+        copy = { eksemplar_id: d.eksemplar_id, kode_eksemplar: d.kode_eksemplar };
+      } else {
+        const found = (d.eksemplar_tersedia || []).find(e => !used.includes(String(e.id)));
+        copy = found ? { eksemplar_id: found.id, kode_eksemplar: found.kode_eksemplar } : null;
+        if (!copy) {
+          return toast(`Semua salinan "${d.judul}" sudah dipilih atau stok habis`, 'error');
+        }
+      }
+
+      if (used.includes(String(copy.eksemplar_id))) {
+        return toast(`Eksemplar ${copy.kode_eksemplar} sudah ada di daftar`, 'warning');
+      }
+
+      const payload = {
+        id: d.id,
+        buku_id: d.id,
+        kode_buku: d.kode_buku,
+        judul: d.judul,
+        penulis: d.penulis,
+        eksemplar_id: copy.eksemplar_id,
+        kode_eksemplar: copy.kode_eksemplar
+      };
+
+      // Isi baris kosong dulu agar form tidak penuh baris kosong.
+      const rows = [...document.querySelectorAll('#buku-rows > div')];
+      const empty = rows.find(r =>
+        !r.querySelector('.buku-id').value && !r.querySelector('.eksemplar-id').value
+      );
+
+      if (empty && empty._applyCopy) {
+        empty._applyCopy(payload);
+      } else {
+        if (rows.length >= state.settings.maxBuku) {
+          return toast(`Maksimal ${state.settings.maxBuku} buku per transaksi`, 'warning');
+        }
+        tambahBarisBuku(payload);
+      }
+
+      toast(`Ditambahkan: ${d.judul} (${copy.kode_eksemplar})`, 'success');
+
+      // Siap untuk scan berikutnya.
+      const dalam = document.getElementById('scan-buku');
+      if (dalam) dalam.focus();
+      return;
+    }
+
+    toast('Kode tidak dikenali', 'error');
+  } catch (err) {
+    toast(err.message, 'error');
+  }
+}
+
+function bindScanInputs() {
+  // Scan cepat di toolbar: buka modal lalu proses.
+  const cepat = document.getElementById('scan-cepat');
+  if (cepat) {
+    cepat.addEventListener('keydown', async (e) => {
+      if (e.key !== 'Enter') return;
+      e.preventDefault();
+      const kode = cepat.value.trim();
+      cepat.value = '';
+      if (!kode) return;
+
+      const modal = document.getElementById('modal-pinjam');
+      if (modal.classList.contains('hidden')) openModalPinjam();
+      await prosesScanPinjam(kode);
+    });
+  }
+
+  // Scan di dalam modal.
+  const dalam = document.getElementById('scan-buku');
+  if (dalam) {
+    dalam.addEventListener('keydown', async (e) => {
+      if (e.key !== 'Enter') return;
+      e.preventDefault();
+      const kode = dalam.value.trim();
+      dalam.value = '';
+      if (kode) await prosesScanPinjam(kode);
+    });
+  }
+}
+
+// ================================================================
 // HAPUS
 // ================================================================
 function konfirmasiHapus(id, kode) {
@@ -508,7 +673,7 @@ async function cetakStruk() {
     const rows = p.detail.map((d, i) => `
       <tr>
         <td class="text-center">${i + 1}</td>
-        <td class="mono">${escapeHtml(d.kode_buku) || ''}</td>
+        <td class="mono">${escapeHtml(d.kode_eksemplar || d.kode_buku) || ''}</td>
         <td>${escapeHtml(d.judul)}</td>
         <td>${escapeHtml(d.penulis) || '-'}</td>
         <td class="text-center">${d.jumlah}</td>
@@ -576,6 +741,7 @@ async function cetakStruk() {
 document.addEventListener('DOMContentLoaded', async () => {
 
   await loadSettings();
+  bindScanInputs();
 
   const anggotaSearch = document.getElementById('anggota-search');
   const anggotaList = document.getElementById('anggota-list');

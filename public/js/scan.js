@@ -123,9 +123,9 @@ function renderList() {
       <div style="flex: 1; min-width: 0;">
         <div style="font-weight: 500; color: #1e293b; white-space: nowrap;
                     overflow: hidden; text-overflow: ellipsis;">${escapeHtml(b.judul)}</div>
-        <div style="font-size: 0.75rem; color: #64748b; font-family: monospace;">${escapeHtml(b.kode_buku)}</div>
+        <div style="font-size: 0.75rem; color: #64748b; font-family: monospace;">${escapeHtml(b.kode_eksemplar || b.kode_buku)}</div>
       </div>
-      <button data-action="hapusBuku" data-id="${b.id}"
+      <button data-action="hapusBuku" data-str="${escapeHtml(b.key || ('B' + b.id))}"
         style="color: #ef4444; background: none; border: none; cursor: pointer;
                padding: 8px; border-radius: 8px;">
         <i data-lucide="x" style="width:16px;height:16px;"></i>
@@ -135,8 +135,8 @@ function renderList() {
   if (window.lucide) lucide.createIcons();
 }
 
-function hapusBuku(id) {
-  state.bukuList = state.bukuList.filter(b => b.id !== id);
+function hapusBuku(key) {
+  state.bukuList = state.bukuList.filter(b => (b.key || b.id) !== key);
   renderList();
   addLog('<i data-lucide="trash-2"></i> Hapus 1 buku dari list', 'warn');
   document.getElementById('scan-input').focus();
@@ -149,15 +149,49 @@ async function processScan(kode) {
   try {
     const res = await apiGet('/scan/lookup/' + encodeURIComponent(kode));
 
-    if (res.tipe === 'buku') {
-      const existing = state.bukuList.find(b => b.id === res.data.id);
-      if (existing) {
-        beepWarn(); showStatus('Sudah Discan', res.data.judul, 'warn'); return;
+    if (res.tipe === 'eksemplar' || res.tipe === 'buku') {
+      const d = res.data;
+
+      // Salinan hilang/rusak tidak boleh dipinjam.
+      if (d.status_eksemplar === 'hilang' || d.status_eksemplar === 'rusak') {
+        beepErr();
+        showStatus('Eksemplar tidak aktif', `${d.kode_eksemplar} berstatus ${d.status_eksemplar}`, 'error');
+        return;
       }
-      state.bukuList.push({ id: res.data.id, kode_buku: res.data.kode_buku, judul: res.data.judul });
+
+      let copy = null;
+      if (res.tipe === 'eksemplar') {
+        copy = { eksemplar_id: d.eksemplar_id, kode_eksemplar: d.kode_eksemplar };
+      } else {
+        // Scan judul/kode buku: pilih salinan tersedia yang belum masuk keranjang.
+        const tersedia = d.eksemplar_tersedia || [];
+        const found = tersedia.find(e => !state.bukuList.some(b => b.eksemplar_id === e.id)) || null;
+        copy = found ? { eksemplar_id: found.id, kode_eksemplar: found.kode_eksemplar } : null;
+        if (!copy) {
+          beepWarn();
+          showStatus('Stok Habis', `Semua salinan "${d.judul}" sudah masuk keranjang`, 'warn');
+          return;
+        }
+      }
+
+      const key = `E${copy.eksemplar_id}`;
+      if (state.bukuList.some(b => b.key === key)) {
+        beepWarn();
+        showStatus('Sudah Discan', `${copy.kode_eksemplar} · ${d.judul}`, 'warn');
+        return;
+      }
+
+      state.bukuList.push({
+        key,
+        id: d.id,
+        kode_buku: d.kode_buku,
+        judul: d.judul,
+        eksemplar_id: copy.eksemplar_id,
+        kode_eksemplar: copy.kode_eksemplar
+      });
       beepOk();
-      showStatus('Buku Ditambah', res.data.judul, 'success');
-      addLog('<i data-lucide="book"></i> + ' + escapeHtml(res.data.judul), 'success');
+      showStatus('Buku Ditambah', `${copy.kode_eksemplar} · ${d.judul}`, 'success');
+      addLog('<i data-lucide="book"></i> + ' + escapeHtml(d.judul) + ' <span style="font-family:monospace">(' + escapeHtml(copy.kode_eksemplar) + ')</span>', 'success');
       renderList();
       
     } else if (res.tipe === 'anggota') {
@@ -185,7 +219,7 @@ async function prosesSemua(anggota, tujuan = 'pinjam') {
 
         const payload = {
       anggota_id: anggota.id,
-      buku_list: state.bukuList.map(b => ({ buku_id: b.id, jumlah: 1 })),
+      buku_list: state.bukuList.map(b => ({ buku_id: b.id, eksemplar_id: b.eksemplar_id, jumlah: 1 })),
             is_extend: state.isExtend,
       is_paket: state.isPaket // <--- TAMBAHKAN INI
     };
@@ -254,7 +288,7 @@ function tampilkanSukses(anggota, res) {
         <ul style="margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 4px; font-size: 0.875rem;">
           ${res.pengembalian.map(b => `
             <li style="display: flex; justify-content: space-between;">
-              <span>📗 ${escapeHtml(b.judul)}</span>
+              <span>📗 ${escapeHtml(b.judul)}${b.kode_eksemplar ? ` <span style="font-family:monospace;color:#64748b;font-size:0.75rem;">(${escapeHtml(b.kode_eksemplar)})</span>` : ''}</span>
               ${b.denda > 0
                 ? `<span style="color: #dc2626; font-size: 0.75rem;">Denda Rp ${b.denda.toLocaleString('id-ID')}</span>`
                 : '<span style="color: #16a34a; font-size: 0.75rem;">✓</span>'}
@@ -271,7 +305,7 @@ function tampilkanSukses(anggota, res) {
           <i data-lucide="upload"></i> Dipinjam (${res.peminjaman.buku.length})
         </div>
         <ul style="margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 4px; font-size: 0.875rem;">
-          ${res.peminjaman.buku.map(b => `<li>📘 ${escapeHtml(b.judul)}</li>`).join('')}
+          ${res.peminjaman.buku.map(b => `<li>📘 ${escapeHtml(b.judul)}${b.eksemplar && b.eksemplar.length ? ` <span style="font-family:monospace;color:#64748b;font-size:0.75rem;">(${escapeHtml(b.eksemplar.join(', '))})</span>` : ''}</li>`).join('')}
         </ul>
         <div style="font-size: 0.75rem; color: #2563eb; margin-top: 8px; padding-top: 8px; border-top: 1px solid #93c5fd;">
           Kode: <b>${escapeHtml(res.peminjaman.kode_pinjam)}</b> ·

@@ -10,7 +10,9 @@ const state = {
   total_page: 1,
   kategoriList: [],
   deleteId: null,
-  deleteNama: ''
+  deleteNama: '',
+  eksemplarBukuId: null,
+  eksemplarData: []
 };
 
 // ================================================================
@@ -75,6 +77,8 @@ function renderTabel(list) {
         <td class="px-4 py-3 text-center">${stokBadge}</td>
         <td class="px-4 py-3">
           <div class="flex gap-1 justify-center">
+            <button data-action="kelolaEksemplar" data-id="${b.id}" data-str="${escapeHtml(b.judul)}" title="Salinan fisik"
+              class="px-2 py-1 text-xs bg-blue-100 text-blue-700 rounded hover:bg-blue-200"><i data-lucide="tag"></i></button>
             <button data-action="editBuku" data-id="${b.id}" title="Edit"
               class="px-2 py-1 text-xs bg-amber-100 text-amber-700 rounded hover:bg-amber-200"><i data-lucide="edit-2"></i></button>
             <button data-action="konfirmasiHapus" data-id="${b.id}" data-str="${escapeHtml(b.judul)}" title="Hapus"
@@ -84,6 +88,8 @@ function renderTabel(list) {
       </tr>
     `;
   }).join('');
+
+  if (window.lucide) lucide.createIcons();
 }
 
 // ================================================================
@@ -257,6 +263,152 @@ async function lakukanHapus() {
 }
 
 // ================================================================
+// EKSEMPLAR (SALINAN FISIK)
+// ================================================================
+function statusEksemplarBadge(s) {
+  const map = {
+    tersedia: ['bg-emerald-100', 'text-emerald-700', 'Tersedia'],
+    dipinjam: ['bg-blue-100', 'text-blue-700', 'Dipinjam'],
+    hilang: ['bg-red-100', 'text-red-700', 'Hilang'],
+    rusak: ['bg-amber-100', 'text-amber-700', 'Rusak']
+  };
+  const [bg, fg, label] = map[s] || ['bg-slate-100', 'text-slate-600', s];
+  return `<span class="inline-block px-2 py-0.5 rounded text-xs font-medium ${bg} ${fg}">${label}</span>`;
+}
+
+async function kelolaEksemplar(id, judul) {
+  state.eksemplarBukuId = id;
+  document.getElementById('eksemplar-judul').textContent = judul || '';
+  document.getElementById('eksemplar-tambah').value = 1;
+  document.getElementById('modal-eksemplar').classList.remove('hidden');
+  await muatEksemplar();
+}
+
+async function muatEksemplar() {
+  const tbody = document.getElementById('eksemplar-body');
+  const rekap = document.getElementById('eksemplar-rekap');
+  if (!tbody) return;
+
+  tbody.innerHTML = `<tr><td colspan="5" class="px-3 py-8 text-center text-slate-400"><i data-lucide="loader" class="w-4 h-4 animate-spin mx-auto"></i></td></tr>`;
+  if (window.lucide) lucide.createIcons();
+
+  try {
+    const res = await apiGet(`/buku/${state.eksemplarBukuId}/eksemplar`);
+    state.eksemplarData = res.data || [];
+
+    if (!state.eksemplarData.length) {
+      tbody.innerHTML = `<tr><td colspan="5" class="px-3 py-8 text-center text-slate-400">Belum ada salinan fisik. Tambahkan di atas.</td></tr>`;
+      rekap.textContent = '';
+      return;
+    }
+
+    const hitung = (s) => state.eksemplarData.filter(e => e.status === s).length;
+    rekap.innerHTML = `Total <b>${state.eksemplarData.length}</b> · Tersedia <b class="text-emerald-600">${hitung('tersedia')}</b> · Dipinjam <b class="text-blue-600">${hitung('dipinjam')}</b>`;
+
+    tbody.innerHTML = state.eksemplarData.map(e => {
+      const dipinjam = e.status === 'dipinjam';
+      const opsi = ['tersedia', 'dipinjam', 'hilang', 'rusak']
+        .map(s => `<option value="${s}" ${s === e.status ? 'selected' : ''} ${s === 'dipinjam' && !dipinjam ? 'disabled' : ''}>${s}</option>`)
+        .join('');
+      return `
+        <tr class="border-b border-slate-100" data-eid="${e.id}">
+          <td class="px-3 py-2 font-mono text-xs font-semibold text-slate-700">${escapeHtml(e.kode_eksemplar)}</td>
+          <td class="px-3 py-2 text-center text-slate-600">#${e.nomor_urut}</td>
+          <td class="px-3 py-2">
+            <select class="eks-status px-2 py-1 border border-slate-300 rounded text-xs focus:outline-none focus:ring-2 focus:ring-blue-500">${opsi}</select>
+          </td>
+          <td class="px-3 py-2">
+            <input class="eks-lokasi w-full px-2 py-1 border border-slate-300 rounded text-xs focus:outline-none focus:ring-2 focus:ring-blue-500"
+              value="${escapeHtml(e.lokasi_rak) || ''}" placeholder="Rak...">
+          </td>
+          <td class="px-3 py-2 text-center whitespace-nowrap">
+            <button class="eks-simpan px-2 py-1 text-xs bg-blue-100 text-blue-700 rounded hover:bg-blue-200" title="Simpan">
+              <i data-lucide="save" class="w-3.5 h-3.5"></i>
+            </button>
+            <button class="eks-hapus px-2 py-1 text-xs bg-red-100 text-red-700 rounded hover:bg-red-200 disabled:opacity-40 disabled:cursor-not-allowed"
+              ${dipinjam ? 'disabled' : ''} title="${dipinjam ? 'Sedang dipinjam' : 'Hapus salinan'}">
+              <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+            </button>
+          </td>
+        </tr>
+      `;
+    }).join('');
+
+    // Pasang listener per baris
+    tbody.querySelectorAll('tr[data-eid]').forEach(tr => {
+      const eid = Number(tr.dataset.eid);
+      const statusEl = tr.querySelector('.eks-status');
+      const lokasiEl = tr.querySelector('.eks-lokasi');
+
+      // Status berubah -> simpan langsung agar bisa toggle hilang/rusak.
+      statusEl.addEventListener('change', () => simpanEksemplar(eid, statusEl.value, lokasiEl.value));
+
+      tr.querySelector('.eks-simpan').addEventListener('click', () =>
+        simpanEksemplar(eid, statusEl.value, lokasiEl.value)
+      );
+
+      tr.querySelector('.eks-hapus').addEventListener('click', () => hapusEksemplar(eid, tr));
+    });
+
+    if (window.lucide) lucide.createIcons();
+  } catch (err) {
+    tbody.innerHTML = `<tr><td colspan="5" class="px-3 py-8 text-center text-red-500">${err.message}</td></tr>`;
+  }
+}
+
+async function simpanEksemplar(eid, status, lokasi) {
+  try {
+    await apiPut(`/buku/${state.eksemplarBukuId}/eksemplar/${eid}`, {
+      status,
+      lokasi_rak: lokasi
+    });
+    toast('Eksemplar diupdate', 'success');
+    await muatEksemplar();
+    loadBuku();
+  } catch (err) {
+    toast(err.message, 'error');
+    await muatEksemplar();
+  }
+}
+
+async function hapusEksemplar(eid, rowEl) {
+  const copy = state.eksemplarData.find(e => e.id === eid);
+  if (!copy) return;
+  if (!confirm(`Hapus eksemplar ${copy.kode_eksemplar}? Riwayat peminjaman lama tetap tersimpan.`)) return;
+
+  try {
+    await apiDelete(`/buku/${state.eksemplarBukuId}/eksemplar/${eid}`);
+    toast(`Eksemplar ${copy.kode_eksemplar} dihapus`, 'success');
+    await muatEksemplar();
+    loadBuku();
+  } catch (err) {
+    toast(err.message, 'error');
+  }
+}
+
+async function tambahEksemplar() {
+  const input = document.getElementById('eksemplar-tambah');
+  const jumlah = Number(input.value);
+  if (!Number.isInteger(jumlah) || jumlah < 1) {
+    return toast('Jumlah salinan minimal 1', 'warning');
+  }
+
+  const btn = document.getElementById('btn-tambah-eksemplar');
+  btn.disabled = true;
+  try {
+    await apiPost(`/buku/${state.eksemplarBukuId}/eksemplar`, { jumlah });
+    toast(`${jumlah} salinan ditambahkan`, 'success');
+    input.value = 1;
+    await muatEksemplar();
+    loadBuku();
+  } catch (err) {
+    toast(err.message, 'error');
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+// ================================================================
 // INIT — Pasang event listener
 // ================================================================
 document.addEventListener('DOMContentLoaded', () => {
@@ -270,6 +422,15 @@ document.addEventListener('DOMContentLoaded', () => {
     document.getElementById('modal-hapus').classList.add('hidden');
   });
   document.getElementById('btn-konfirmasi-hapus').addEventListener('click', lakukanHapus);
+
+  // Modal eksemplar
+  document.getElementById('btn-close-eksemplar').addEventListener('click', () => {
+    document.getElementById('modal-eksemplar').classList.add('hidden');
+  });
+  document.getElementById('btn-tambah-eksemplar').addEventListener('click', tambahEksemplar);
+  document.getElementById('modal-eksemplar').addEventListener('click', (e) => {
+    if (e.target.id === 'modal-eksemplar') e.currentTarget.classList.add('hidden');
+  });
 
   // Search (debounce 400ms)
   let searchTimer = null;
@@ -319,6 +480,7 @@ document.addEventListener('DOMContentLoaded', () => {
     if (e.key === 'Escape') {
       closeModal();
       document.getElementById('modal-hapus').classList.add('hidden');
+      document.getElementById('modal-eksemplar').classList.add('hidden');
     }
   });
 

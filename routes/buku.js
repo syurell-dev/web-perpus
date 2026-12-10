@@ -4,6 +4,7 @@
 const express = require('express');
 const router = express.Router();
 const db = require('../db');
+const eks = require('../utils/eksemplar');
 
 // ================================================================
 // Helper
@@ -161,6 +162,10 @@ router.post('/', (req, res) => {
       cover_url || null
     );
 
+    // Buat salinan fisik (eksemplar) sebanyak stok awal.
+    // Setiap salinan mendapat kode unik yang bisa dicetak sebagai barcode.
+    eks.ensureEksemplar(info.lastInsertRowid);
+
     const created = db.prepare('SELECT * FROM buku WHERE id = ?').get(info.lastInsertRowid);
     res.status(201).json({ status: 'ok', message: 'Buku berhasil ditambahkan', data: created });
   } catch (err) {
@@ -190,14 +195,6 @@ router.put('/:id', (req, res) => {
       isbn, kategori, stok_total, lokasi_rak, cover_url
     } = req.body;
 
-    const stok = stok_total !== undefined ? Number(stok_total) : existing.stok_total;
-
-    // Hitung selisih stok untuk update stok_tersedia
-    const selisih = stok - existing.stok_total;
-    let stokTersediaBaru = existing.stok_tersedia + selisih;
-    if (stokTersediaBaru < 0) stokTersediaBaru = 0;
-    if (stokTersediaBaru > stok) stokTersediaBaru = stok;
-
     // Cek duplikat kode_buku (selain id ini)
     const newKode = (kode_buku || existing.kode_buku).trim();
     const dup = db.prepare('SELECT id FROM buku WHERE kode_buku = ? AND id != ?').get(newKode, id);
@@ -205,11 +202,24 @@ router.put('/:id', (req, res) => {
       return res.status(400).json({ status: 'error', message: `Kode buku "${newKode}" sudah dipakai` });
     }
 
+    // Sesuaikan jumlah salinan fisik (eksemplar) bila stok berubah.
+    if (stok_total !== undefined && stok_total !== null && stok_total !== '') {
+      try {
+        eks.setJumlahEksemplar(id, Number(stok_total));
+      } catch (e) {
+        if (e.code === 'STOK_TERPAKAI') {
+          return res.status(400).json({ status: 'error', message: e.message });
+        }
+        throw e;
+      }
+    } else {
+      eks.ensureEksemplar(id);
+    }
+
     db.prepare(`
       UPDATE buku SET
         kode_buku = ?, judul = ?, penulis = ?, penerbit = ?,
         tahun_terbit = ?, isbn = ?, kategori = ?,
-        stok_total = ?, stok_tersedia = ?,
         lokasi_rak = ?, cover_url = ?,
         updated_at = CURRENT_TIMESTAMP
       WHERE id = ?
@@ -221,12 +231,16 @@ router.put('/:id', (req, res) => {
       tahun_terbit ? Number(tahun_terbit) : existing.tahun_terbit,
       isbn ?? existing.isbn,
       kategori ?? existing.kategori,
-      stok,
-      stokTersediaBaru,
       lokasi_rak ?? existing.lokasi_rak,
       cover_url ?? existing.cover_url,
       id
     );
+
+    // Selaraskan kode eksemplar bila kode buku berubah.
+    // format kode = <kode_buku>-<nomor urut>, jadi semua label ikut berubah.
+    if (newKode !== existing.kode_buku) {
+      eks.updateKodeBuku(id, newKode);
+    }
 
     const updated = db.prepare('SELECT * FROM buku WHERE id = ?').get(id);
     res.json({ status: 'ok', message: 'Buku berhasil diupdate', data: updated });
@@ -260,10 +274,139 @@ router.delete('/:id', (req, res) => {
       });
     }
 
+    // Eksemplar ikut terhapus lewat ON DELETE CASCADE. Buku dengan riwayat
+    // peminjaman tidak bisa dihapus (FK RESTRICT pada peminjaman_detail).
     db.prepare('DELETE FROM buku WHERE id = ?').run(id);
     res.json({ status: 'ok', message: 'Buku berhasil dihapus' });
   } catch (err) {
     console.error('[DELETE /buku error]', err.message, err.stack);
+    res.status(500).json({ status: 'error', message: 'Terjadi kesalahan pada server' });
+  }
+});
+
+// ================================================================
+// EKSEMPLAR (SALINAN FISIK) — sub-resource dari buku
+// ================================================================
+
+function ensureBuku(bukuId) {
+  return db.prepare('SELECT * FROM buku WHERE id = ?').get(bukuId);
+}
+
+// GET /api/buku/:id/eksemplar
+router.get('/:id/eksemplar', (req, res) => {
+  try {
+    if (!ensureBuku(req.params.id)) {
+      return res.status(404).json({ status: 'error', message: 'Buku tidak ditemukan' });
+    }
+    const data = eks.listByBuku(req.params.id);
+    res.json({ status: 'ok', data });
+  } catch (err) {
+    console.error('[GET /buku/:id/eksemplar error]', err.message, err.stack);
+    res.status(500).json({ status: 'error', message: 'Terjadi kesalahan pada server' });
+  }
+});
+
+// POST /api/buku/:id/eksemplar — tambah salinan fisik
+router.post('/:id/eksemplar', (req, res) => {
+  try {
+    const buku = ensureBuku(req.params.id);
+    if (!buku) return res.status(404).json({ status: 'error', message: 'Buku tidak ditemukan' });
+
+    const jumlah = Number(req.body && req.body.jumlah);
+    if (!Number.isInteger(jumlah) || jumlah < 1 || jumlah > 1000) {
+      return res.status(400).json({ status: 'error', message: 'Jumlah salinan harus 1–1000' });
+    }
+
+    eks.ensureEksemplar(buku.id);
+    const current = db.prepare('SELECT COUNT(*) AS n FROM buku_eksemplar WHERE buku_id = ?').get(buku.id).n;
+    eks.setJumlahEksemplar(buku.id, current + jumlah);
+
+    const data = eks.listByBuku(buku.id);
+    res.status(201).json({ status: 'ok', message: `${jumlah} eksemplar ditambahkan`, data });
+  } catch (err) {
+    console.error('[POST /buku/:id/eksemplar error]', err.message, err.stack);
+    res.status(500).json({ status: 'error', message: 'Terjadi kesalahan pada server' });
+  }
+});
+
+// PUT /api/buku/:id/eksemplar/:eid — ubah status/lokasi/catatan salinan
+router.put('/:id/eksemplar/:eid', (req, res) => {
+  try {
+    const buku = ensureBuku(req.params.id);
+    if (!buku) return res.status(404).json({ status: 'error', message: 'Buku tidak ditemukan' });
+
+    const copy = db.prepare('SELECT * FROM buku_eksemplar WHERE id = ? AND buku_id = ?')
+      .get(req.params.eid, buku.id);
+    if (!copy) return res.status(404).json({ status: 'error', message: 'Eksemplar tidak ditemukan' });
+
+    const body = req.body || {};
+    const status = body.status !== undefined ? String(body.status) : copy.status;
+    if (!eks.STATUS_VALID.includes(status)) {
+      return res.status(400).json({ status: 'error', message: 'Status eksemplar tidak valid' });
+    }
+
+    if (status !== copy.status) {
+      const aktif = db.prepare(`
+        SELECT COUNT(*) AS n FROM peminjaman_detail
+        WHERE eksemplar_id = ? AND status = 'dipinjam'
+      `).get(copy.id).n;
+      if (aktif > 0) {
+        return res.status(400).json({
+          status: 'error',
+          message: `Eksemplar ${copy.kode_eksemplar} masih dipinjam. Kembalikan dulu sebelum mengubah status.`
+        });
+      }
+    }
+
+    db.prepare(`
+      UPDATE buku_eksemplar
+      SET status = ?, lokasi_rak = ?, catatan = ?, updated_at = CURRENT_TIMESTAMP
+      WHERE id = ?
+    `).run(
+      status,
+      body.lokasi_rak !== undefined ? (body.lokasi_rak || null) : copy.lokasi_rak,
+      body.catatan !== undefined ? (body.catatan || null) : copy.catatan,
+      copy.id
+    );
+
+    eks.syncStokBuku(buku.id);
+    const data = db.prepare('SELECT * FROM buku_eksemplar WHERE id = ?').get(copy.id);
+    res.json({ status: 'ok', message: 'Eksemplar berhasil diupdate', data });
+  } catch (err) {
+    console.error('[PUT /buku/:id/eksemplar/:eid error]', err.message, err.stack);
+    res.status(500).json({ status: 'error', message: 'Terjadi kesalahan pada server' });
+  }
+});
+
+// DELETE /api/buku/:id/eksemplar/:eid
+router.delete('/:id/eksemplar/:eid', (req, res) => {
+  try {
+    const buku = ensureBuku(req.params.id);
+    if (!buku) return res.status(404).json({ status: 'error', message: 'Buku tidak ditemukan' });
+
+    const copy = db.prepare('SELECT * FROM buku_eksemplar WHERE id = ? AND buku_id = ?')
+      .get(req.params.eid, buku.id);
+    if (!copy) return res.status(404).json({ status: 'error', message: 'Eksemplar tidak ditemukan' });
+
+    if (copy.status === 'dipinjam') {
+      return res.status(400).json({ status: 'error', message: 'Eksemplar sedang dipinjam, tidak bisa dihapus' });
+    }
+
+    const aktif = db.prepare(`
+      SELECT COUNT(*) AS n FROM peminjaman_detail WHERE eksemplar_id = ? AND status = 'dipinjam'
+    `).get(copy.id).n;
+    if (aktif > 0) {
+      return res.status(400).json({ status: 'error', message: 'Eksemplar masih terkait peminjaman aktif' });
+    }
+
+    // Pertahankan riwayat: detail lama kehilangan referensi kode salinan.
+    db.prepare('UPDATE peminjaman_detail SET eksemplar_id = NULL WHERE eksemplar_id = ?').run(copy.id);
+    db.prepare('DELETE FROM buku_eksemplar WHERE id = ?').run(copy.id);
+    eks.syncStokBuku(buku.id);
+
+    res.json({ status: 'ok', message: `Eksemplar ${copy.kode_eksemplar} dihapus` });
+  } catch (err) {
+    console.error('[DELETE /buku/:id/eksemplar/:eid error]', err.message, err.stack);
     res.status(500).json({ status: 'error', message: 'Terjadi kesalahan pada server' });
   }
 });

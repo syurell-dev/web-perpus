@@ -8,6 +8,7 @@ const auth = require('./middleware/auth');
 // Routes
 const authRouter       = require('./routes/auth');
 const bukuRouter       = require('./routes/buku');
+const eksemplarRouter  = require('./routes/eksemplar');
 const anggotaRouter    = require('./routes/anggota');
 const peminjamanRouter = require('./routes/peminjaman');
 const laporanRouter    = require('./routes/laporan');
@@ -62,6 +63,7 @@ app.use('/api/portal', auth.requireAuth, portalRouter);
 
 // Rute API Admin (Hanya Admin yang bisa akses API ini)
 app.use('/api/buku',       auth.requireAdmin, bukuRouter);
+app.use('/api/eksemplar',  auth.requireAdmin, eksemplarRouter);
 app.use('/api/anggota',    auth.requireAdmin, anggotaRouter);
 app.use('/api/peminjaman', auth.requireAdmin, peminjamanRouter);
 app.use('/api/laporan',    auth.requireAdmin, laporanRouter);

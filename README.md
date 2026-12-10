@@ -34,7 +34,7 @@ Aplikasi perpustakaan sekolah berbasis web yang dirancang khusus untuk **SMPN 1 
 - CRUD (Tambah, Edit, Hapus) buku.
 - Pencarian cepat (judul, penulis, ISBN, kode).
 - Filter kategori + pagination.
-- Generate barcode buku (ISBN/EAN-13 atau kode internal).
+- Barcode salinan fisik gabungan `BK-0001-01` (kode buku + nomor salinan), siap dicetak sebagai label.
 
 ### 👥 Kelola Anggota
 - Manajemen data siswa, guru, dan staf.

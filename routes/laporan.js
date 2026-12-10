@@ -333,6 +333,121 @@ router.get('/paket', (req, res) => {
   }
 });
 
+// ================================================================
+// 5. LAPORAN EKSEMPLAR (PER SALINAN FISIK)
+// ================================================================
+router.get('/eksemplar', (req, res) => {
+  try {
+    const where = [];
+    const params = [];
+
+    const status = (req.query.status || '').trim();
+    if (['tersedia', 'dipinjam', 'hilang', 'rusak'].includes(status)) {
+      where.push('e.status = ?');
+      params.push(status);
+    }
+
+    const search = (req.query.search || '').trim();
+    if (search) {
+      where.push('(b.judul LIKE ? OR b.kode_buku LIKE ? OR e.kode_eksemplar LIKE ?)');
+      const q = `%${search}%`;
+      params.push(q, q, q);
+    }
+
+    const whereSQL = where.length ? 'WHERE ' + where.join(' AND ') : '';
+
+    const rows = db.prepare(`
+      SELECT
+        e.id, e.kode_eksemplar, e.nomor_urut, e.status AS status_eksemplar,
+        e.lokasi_rak, e.label_cetak,
+        b.id AS buku_id, b.kode_buku, b.judul, b.penulis, b.kategori,
+        (SELECT COUNT(*) FROM peminjaman_detail pd WHERE pd.eksemplar_id = e.id) AS total_dipinjam,
+        (SELECT MAX(p.tanggal_pinjam)
+           FROM peminjaman_detail pd JOIN peminjaman p ON p.id = pd.peminjaman_id
+          WHERE pd.eksemplar_id = e.id) AS terakhir_pinjam,
+        (SELECT a.nama
+           FROM peminjaman_detail pd
+           JOIN peminjaman p ON p.id = pd.peminjaman_id
+           JOIN anggota a ON a.id = p.anggota_id
+          WHERE pd.eksemplar_id = e.id AND pd.status = 'dipinjam'
+          ORDER BY p.id DESC LIMIT 1) AS peminjam_aktif,
+        (SELECT a.nis
+           FROM peminjaman_detail pd
+           JOIN peminjaman p ON p.id = pd.peminjaman_id
+           JOIN anggota a ON a.id = p.anggota_id
+          WHERE pd.eksemplar_id = e.id AND pd.status = 'dipinjam'
+          ORDER BY p.id DESC LIMIT 1) AS nis_aktif,
+        (SELECT p.kode_pinjam
+           FROM peminjaman_detail pd JOIN peminjaman p ON p.id = pd.peminjaman_id
+          WHERE pd.eksemplar_id = e.id AND pd.status = 'dipinjam'
+          ORDER BY p.id DESC LIMIT 1) AS kode_pinjam_aktif
+      FROM buku_eksemplar e
+      JOIN buku b ON b.id = e.buku_id
+      ${whereSQL}
+      ORDER BY b.judul ASC, e.nomor_urut ASC, e.id ASC
+    `).all(params);
+
+    // Rekap global (tidak terpengaruh filter) agar kartu ringkasan stabil.
+    const rekapRows = db.prepare(`
+      SELECT status, COUNT(*) AS n FROM buku_eksemplar GROUP BY status
+    `).all();
+    const statusCount = (s) => (rekapRows.find(r => r.status === s) || {}).n || 0;
+
+    const rekap = {
+      total: rekapRows.reduce((s, r) => s + r.n, 0),
+      tersedia: statusCount('tersedia'),
+      dipinjam: statusCount('dipinjam'),
+      hilang: statusCount('hilang'),
+      rusak: statusCount('rusak')
+    };
+
+    res.json({ status: 'ok', data: rows, rekap });
+  } catch (err) {
+    console.error('GET /laporan/eksemplar error:', err);
+    res.status(500).json({ status: 'error', message: 'Terjadi kesalahan pada server' });
+  }
+});
+
+router.get('/export-eksemplar', (req, res) => {
+  try {
+    const rows = db.prepare(`
+      SELECT e.kode_eksemplar, e.nomor_urut, e.status AS status_eksemplar,
+             b.kode_buku, b.judul, b.penulis, b.kategori, e.lokasi_rak,
+             (SELECT COUNT(*) FROM peminjaman_detail pd WHERE pd.eksemplar_id = e.id) AS total_dipinjam,
+             (SELECT MAX(p.tanggal_pinjam)
+                FROM peminjaman_detail pd JOIN peminjaman p ON p.id = pd.peminjaman_id
+               WHERE pd.eksemplar_id = e.id) AS terakhir_pinjam,
+             (SELECT a.nama
+                FROM peminjaman_detail pd
+                JOIN peminjaman p ON p.id = pd.peminjaman_id
+                JOIN anggota a ON a.id = p.anggota_id
+               WHERE pd.eksemplar_id = e.id AND pd.status = 'dipinjam'
+               ORDER BY p.id DESC LIMIT 1) AS peminjam_aktif
+      FROM buku_eksemplar e
+      JOIN buku b ON b.id = e.buku_id
+      ORDER BY b.judul ASC, e.nomor_urut ASC, e.id ASC
+    `).all();
+
+    const header = 'kode_eksemplar,salinan_ke,kode_buku,judul,penulis,kategori,lokasi_rak,status,total_dipinjam,terakhir_pinjam,peminjam_aktif';
+    const lines = [header];
+
+    rows.forEach(r => {
+      lines.push([
+        r.kode_eksemplar, r.nomor_urut, r.kode_buku, r.judul, r.penulis || '',
+        r.kategori || '', r.lokasi_rak || '', r.status_eksemplar,
+        r.total_dipinjam, r.terakhir_pinjam || '', r.peminjam_aktif || ''
+      ].map(escapeCSV).join(','));
+    });
+
+    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+    res.setHeader('Content-Disposition', `attachment; filename="laporan_eksemplar_${todayStr()}.csv"`);
+    res.send('\uFEFF' + lines.join('\n'));
+  } catch (err) {
+    console.error('GET /laporan/export-eksemplar error:', err);
+    res.status(500).json({ status: 'error', message: 'Gagal export data' });
+  }
+});
+
 router.get('/leaderboard', (req, res) => {
   try {
     const leaderboard = db.prepare(`

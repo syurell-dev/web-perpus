@@ -113,6 +113,26 @@ db.exec(`
   CREATE INDEX IF NOT EXISTS idx_detail_pinjam ON peminjaman_detail(peminjaman_id);
   CREATE INDEX IF NOT EXISTS idx_detail_buku   ON peminjaman_detail(buku_id);
 
+  -- ============ TABEL EKSEMPLAR (SALINAN FISIK BUKU) ============
+  -- Setiap buku fisik punya identitas sendiri, walau judulnya sama.
+  CREATE TABLE IF NOT EXISTS buku_eksemplar (
+    id              INTEGER PRIMARY KEY AUTOINCREMENT,
+    buku_id         INTEGER NOT NULL,
+    kode_eksemplar  TEXT UNIQUE NOT NULL,          -- kode gabungan kode_buku + nomor urut
+    nomor_urut      INTEGER NOT NULL DEFAULT 1,     -- salinan ke-1, ke-2, ...
+    status          TEXT NOT NULL DEFAULT 'tersedia', -- tersedia / dipinjam / hilang / rusak
+    lokasi_rak      TEXT,
+    catatan         TEXT,
+    label_cetak     INTEGER NOT NULL DEFAULT 0,     -- 0 = label belum dicetak
+    created_at      DATETIME DEFAULT CURRENT_TIMESTAMP,
+    updated_at      DATETIME DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (buku_id) REFERENCES buku(id) ON DELETE CASCADE
+  );
+
+  CREATE INDEX IF NOT EXISTS idx_eksemplar_buku   ON buku_eksemplar(buku_id);
+  CREATE INDEX IF NOT EXISTS idx_eksemplar_status ON buku_eksemplar(status);
+  CREATE INDEX IF NOT EXISTS idx_eksemplar_kode   ON buku_eksemplar(kode_eksemplar);
+
   -- ============ TABEL PENGATURAN ============
   CREATE TABLE IF NOT EXISTS pengaturan (
     key         TEXT PRIMARY KEY,
@@ -203,6 +223,30 @@ try {
   console.error("❌ Gagal migrasi tabel baru:", err.message);
 }
 // ▲▲▲ SAMPAI SINI ▲▲▲
+
+// ================================================================
+// MIGRASI: Eksemplar (salinan fisik) & relasi ke detail peminjaman
+// ================================================================
+try {
+  const detailInfo = db.prepare("PRAGMA table_info(peminjaman_detail)").all();
+  if (!detailInfo.some(c => c.name === 'eksemplar_id')) {
+    db.exec("ALTER TABLE peminjaman_detail ADD COLUMN eksemplar_id INTEGER");
+    console.log("✅ Migrasi: Kolom eksemplar_id ditambahkan ke peminjaman_detail");
+  }
+} catch (err) {
+  console.error("❌ Gagal migrasi eksemplar_id:", err.message);
+}
+
+try {
+  const eksInfo = db.prepare("PRAGMA table_info(buku_eksemplar)").all();
+  if (!eksInfo.some(c => c.name === 'label_cetak')) {
+    db.exec("ALTER TABLE buku_eksemplar ADD COLUMN label_cetak INTEGER NOT NULL DEFAULT 0");
+    console.log("✅ Migrasi: Kolom label_cetak ditambahkan ke buku_eksemplar");
+  }
+} catch (err) {
+  console.error("❌ Gagal migrasi label_cetak:", err.message);
+}
+
 // ================================================================
 // SEED DATA DEFAULT
 // ================================================================
@@ -250,6 +294,85 @@ if (countAnggota === 0) {
     for (const row of rows) insertAnggota.run(...row);
   });
   insertMany(contohAnggota);
+}
+
+// ================================================================
+// BACKFILL: Beri eksemplar fisik untuk buku lama yang belum punya.
+// Idempoten: hanya buku dengan 0 eksemplar yang diproses.
+// Kode memakai format gabungan <kode_buku>-<nomor urut>, mis. BK-0001-01.
+// ================================================================
+function formatKodeGabungan(kodeBuku, nomorUrut) {
+  return `${kodeBuku}-${String(nomorUrut).padStart(2, '0')}`;
+}
+
+try {
+  const bukuTanpaEksemplar = db.prepare(`
+    SELECT b.id, b.kode_buku, b.stok_total, b.stok_tersedia, b.lokasi_rak
+    FROM buku b
+    WHERE b.stok_total > 0
+      AND NOT EXISTS (SELECT 1 FROM buku_eksemplar e WHERE e.buku_id = b.id)
+  `).all();
+
+  if (bukuTanpaEksemplar.length) {
+    const insertEks = db.prepare(`
+      INSERT INTO buku_eksemplar (buku_id, kode_eksemplar, nomor_urut, status, lokasi_rak)
+      VALUES (?, ?, ?, ?, ?)
+    `);
+    const backfill = db.transaction(() => {
+      let totalCopies = 0;
+      for (const b of bukuTanpaEksemplar) {
+        const total = Math.max(0, Number(b.stok_total) || 0);
+        const tersedia = Math.max(0, Math.min(total, Number(b.stok_tersedia) || 0));
+        for (let i = 1; i <= total; i++) {
+          insertEks.run(
+            b.id,
+            formatKodeGabungan(b.kode_buku, i),
+            i,
+            i <= tersedia ? 'tersedia' : 'dipinjam',
+            b.lokasi_rak || null
+          );
+          totalCopies++;
+        }
+      }
+      return totalCopies;
+    });
+    const created = backfill();
+    console.log(`✅ Migrasi: ${created} eksemplar dibuat untuk ${bukuTanpaEksemplar.length} buku lama`);
+  }
+} catch (err) {
+  console.error("❌ Gagal backfill eksemplar:", err.message);
+}
+
+// ================================================================
+// MIGRASI KODE EKSEMPLAR: selaraskan ke format gabungan.
+// Menangani data lama (mis. E0001) dan buku yang kode_bukunya diubah.
+// Fase sementara mencegah bentrok UNIQUE saat kode ditukar.
+// ================================================================
+try {
+  const rows = db.prepare(`
+    SELECT e.id, e.kode_eksemplar, e.nomor_urut, b.kode_buku
+    FROM buku_eksemplar e
+    JOIN buku b ON b.id = e.buku_id
+  `).all();
+
+  const stale = rows.filter(r => r.kode_eksemplar !== formatKodeGabungan(r.kode_buku, r.nomor_urut));
+
+  if (stale.length) {
+    const setTmp = db.prepare('UPDATE buku_eksemplar SET kode_eksemplar = ? WHERE id = ?');
+    const setFinal = db.prepare(`
+      UPDATE buku_eksemplar
+      SET kode_eksemplar = ?, label_cetak = 0, updated_at = CURRENT_TIMESTAMP
+      WHERE id = ?
+    `);
+    const migrate = db.transaction(() => {
+      for (const r of stale) setTmp.run(`TMP-${r.id}`, r.id);
+      for (const r of stale) setFinal.run(formatKodeGabungan(r.kode_buku, r.nomor_urut), r.id);
+    });
+    migrate();
+    console.log(`✅ Migrasi: ${stale.length} kode eksemplar diselaraskan ke format <kode-buku>-<nomor>`);
+  }
+} catch (err) {
+  console.error("❌ Gagal migrasi kode eksemplar:", err.message);
 }
 
 const crypto = require('crypto');

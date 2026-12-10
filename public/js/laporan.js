@@ -1,7 +1,8 @@
 const state = {
   dari: '', sampai: '', status: '',
   activeTab: 'peminjaman',
-  bukuData: []
+  bukuData: [],
+  eksemplarData: []
 };
 
 // ================================================================
@@ -181,6 +182,150 @@ async function loadBukuStats() {
     tbody.innerHTML = `<tr><td colspan="8" class="px-4 py-10 text-center text-red-500"><i data-lucide="x-circle" class="w-5 h-5 mx-auto mb-1"></i> ${err.message}</td></tr>`;
     if (window.lucide) lucide.createIcons();
   }
+}
+
+// ================================================================
+// 2b. LOAD LAPORAN EKSEMPLAR (PER SALINAN FISIK)
+// ================================================================
+async function loadLaporanEksemplar() {
+  const tbody = document.getElementById('tabel-eksemplar');
+  if (!tbody) return;
+
+  tbody.innerHTML = `<tr><td colspan="9" class="px-4 py-10 text-center text-slate-400"><i data-lucide="loader" class="w-5 h-5 animate-spin mx-auto"></i> Memuat data...</td></tr>`;
+  if (window.lucide) lucide.createIcons();
+
+  try {
+    const search = document.getElementById('filter-eks-search').value.trim();
+    const status = document.getElementById('filter-eks-status').value;
+    const res = await apiGet('/laporan/eksemplar', { search, status });
+
+    state.eksemplarData = res.data || [];
+    const r = res.rekap || {};
+    document.getElementById('rekap-eks-total').textContent = r.total || 0;
+    document.getElementById('rekap-eks-tersedia').textContent = r.tersedia || 0;
+    document.getElementById('rekap-eks-dipinjam').textContent = r.dipinjam || 0;
+    document.getElementById('rekap-eks-hilang').textContent = r.hilang || 0;
+    document.getElementById('rekap-eks-rusak').textContent = r.rusak || 0;
+
+    if (!state.eksemplarData.length) {
+      tbody.innerHTML = `<tr><td colspan="9" class="px-4 py-10 text-center text-slate-400"><i data-lucide="inbox" class="w-5 h-5 mx-auto mb-1"></i> Tidak ada data eksemplar</td></tr>`;
+      if (window.lucide) lucide.createIcons();
+      return;
+    }
+
+    const badge = (s) => {
+      const map = {
+        tersedia: '<span class="px-2 py-0.5 rounded text-xs bg-emerald-100 text-emerald-700">Tersedia</span>',
+        dipinjam: '<span class="px-2 py-0.5 rounded text-xs bg-blue-100 text-blue-700">Dipinjam</span>',
+        hilang: '<span class="px-2 py-0.5 rounded text-xs bg-red-100 text-red-700">Hilang</span>',
+        rusak: '<span class="px-2 py-0.5 rounded text-xs bg-amber-100 text-amber-700">Rusak</span>'
+      };
+      return map[s] || s;
+    };
+
+    tbody.innerHTML = state.eksemplarData.map((c, i) => `
+      <tr class="border-b border-slate-100 hover:bg-slate-50">
+        <td class="px-4 py-3 text-slate-500">${i + 1}</td>
+        <td class="px-4 py-3 font-mono text-xs font-semibold text-slate-700">${escapeHtml(c.kode_eksemplar)}</td>
+        <td class="px-4 py-3">
+          <div class="font-medium text-slate-800">${escapeHtml(c.judul)}</div>
+          <div class="text-xs text-slate-400">${escapeHtml(c.kode_buku)} · ${escapeHtml(c.penulis) || '-'}</div>
+        </td>
+        <td class="px-4 py-3 text-center text-slate-600">#${c.nomor_urut}</td>
+        <td class="px-4 py-3 text-center">${badge(c.status_eksemplar)}</td>
+        <td class="px-4 py-3 text-slate-600 text-xs">${escapeHtml(c.lokasi_rak) || '-'}</td>
+        <td class="px-4 py-3 text-center font-bold text-blue-600">${c.total_dipinjam || 0}×</td>
+        <td class="px-4 py-3 text-slate-600 text-xs">${c.terakhir_pinjam ? formatTanggal(c.terakhir_pinjam) : '-'}</td>
+        <td class="px-4 py-3 text-xs">
+          ${c.peminjam_aktif
+            ? `<div class="font-medium text-slate-800">${escapeHtml(c.peminjam_aktif)}</div>
+               <div class="text-slate-400">${escapeHtml(c.nis_aktif) || ''} · ${escapeHtml(c.kode_pinjam_aktif) || ''}</div>`
+            : '<span class="text-slate-300">—</span>'}
+        </td>
+      </tr>
+    `).join('');
+  } catch (err) {
+    tbody.innerHTML = `<tr><td colspan="9" class="px-4 py-10 text-center text-red-500"><i data-lucide="x-circle" class="w-5 h-5 mx-auto mb-1"></i> ${err.message}</td></tr>`;
+    if (window.lucide) lucide.createIcons();
+  }
+}
+
+function exportEksemplarCSV() {
+  window.location.href = `/api/laporan/export-eksemplar`;
+  toast('Mengunduh CSV...', 'info');
+}
+
+async function printEksemplar() {
+  try {
+    const search = document.getElementById('filter-eks-search').value.trim();
+    const status = document.getElementById('filter-eks-status').value;
+    const res = await apiGet('/laporan/eksemplar', { search, status });
+
+    const rowsHTML = (res.data || []).map((c, i) => `
+      <tr>
+        <td class="text-center">${i + 1}</td>
+        <td class="mono">${escapeHtml(c.kode_eksemplar)}</td>
+        <td>${escapeHtml(c.judul)}<br><small class="mono">${escapeHtml(c.kode_buku)}</small></td>
+        <td class="text-center">#${c.nomor_urut}</td>
+        <td class="text-center">${escapeHtml(c.status_eksemplar)}</td>
+        <td class="text-center">${c.total_dipinjam || 0}×</td>
+        <td>${c.peminjam_aktif ? escapeHtml(c.peminjam_aktif) + (c.nis_aktif ? ' (' + escapeHtml(c.nis_aktif) + ')' : '') : '-'}</td>
+      </tr>
+    `).join('');
+
+    const hitung = (s) => (res.data || []).filter(x => x.status_eksemplar === s).length;
+    const ringkas = {
+      total: (res.data || []).length,
+      tersedia: hitung('tersedia'),
+      dipinjam: hitung('dipinjam'),
+      hilang: hitung('hilang'),
+      rusak: hitung('rusak')
+    };
+    const filterInfo = [
+      status ? `Status: ${status}` : '',
+      search ? `Pencarian: ${search}` : ''
+    ].filter(Boolean).join(' · ');
+
+    const htmlContent = `
+      <div class="print-page" style="font-family: 'Times New Roman', Times, serif;">
+        <div class="print-header">
+          <h1 style="font-size: 16pt; margin: 0; text-transform: uppercase;">SMP NEGERI 1 TAMAN</h1>
+          <h2 style="font-size: 12pt; margin: 5pt 0 0 0; font-weight: normal; text-transform: uppercase;">PERPUSTAKAAN SEKOLAH</h2>
+          <div class="meta" style="font-size: 12pt; margin-top: 10pt; font-weight: bold;">LAPORAN EKSEMPLAR (SALINAN FISIK)</div>
+          <div class="meta">${filterInfo || 'Semua salinan'}</div>
+        </div>
+        <table class="print-table">
+          <thead>
+            <tr>
+              <th style="width: 5%; text-align: center;">No</th>
+              <th style="width: 13%;">Kode</th>
+              <th style="width: 34%;">Judul</th>
+              <th style="width: 8%; text-align: center;">Salinan</th>
+              <th style="width: 12%; text-align: center;">Status</th>
+              <th style="width: 9%; text-align: center;">Dipinjam</th>
+              <th style="width: 19%;">Peminjam Aktif</th>
+            </tr>
+          </thead>
+          <tbody>${rowsHTML || '<tr><td colspan="7" class="text-center">Tidak ada data</td></tr>'}</tbody>
+        </table>
+        <div class="print-summary">
+          <div class="row"><span>Total Salinan:</span> <strong>${ringkas.total}</strong></div>
+          <div class="row"><span>Tersedia:</span> <strong>${ringkas.tersedia}</strong></div>
+          <div class="row"><span>Dipinjam:</span> <strong>${ringkas.dipinjam}</strong></div>
+          <div class="row"><span>Hilang:</span> <strong>${ringkas.hilang}</strong></div>
+          <div class="row total"><span>Rusak:</span> <strong>${ringkas.rusak}</strong></div>
+        </div>
+        <div class="print-signature right">
+          <div class="date">Sidoarjo, ${new Date().toLocaleDateString('id-ID', {day: 'numeric', month: 'long', year: 'numeric'})}</div>
+          <div>Petugas Perpustakaan</div>
+          <br><br><br>
+          <div class="line">( ............................................ )</div>
+        </div>
+      </div>
+    `;
+
+    cetakDalamIframe(htmlContent);
+  } catch (err) { toast(err.message, 'error'); }
 }
 
 // ================================================================
@@ -520,20 +665,22 @@ function switchTab(tab) {
   
   const btnP = document.getElementById('tab-peminjaman');
   const btnB = document.getElementById('tab-buku');
+  const btnEks = document.getElementById('tab-eksemplar');
   const btnK = document.getElementById('tab-kunjungan');
   const btnPaket = document.getElementById('tab-paket');
   
   const viewP = document.getElementById('view-peminjaman');
   const viewB = document.getElementById('view-buku');
+  const viewEks = document.getElementById('view-eksemplar');
   const viewK = document.getElementById('view-kunjungan');
   const viewPaket = document.getElementById('view-paket');
 
   const baseClass = 'flex items-center gap-2 px-4 py-2 font-medium border-b-2 -mb-px rounded-none transition-colors';
   
-  [btnP, btnB, btnK, btnPaket].forEach(btn => {
+  [btnP, btnB, btnEks, btnK, btnPaket].forEach(btn => {
     if (btn) btn.className = `${baseClass} text-slate-500 hover:text-slate-800 border-transparent`;
   });
-  [viewP, viewB, viewK, viewPaket].forEach(view => {
+  [viewP, viewB, viewEks, viewK, viewPaket].forEach(view => {
     if (view) view.classList.add('hidden');
   });
 
@@ -546,6 +693,11 @@ function switchTab(tab) {
     if (viewB) viewB.classList.remove('hidden');
     document.getElementById('wrap-filter-status').style.display = 'none';
     if (!state.bukuData.length) loadBukuStats();
+  } else if (tab === 'eksemplar') {
+    if (btnEks) btnEks.className = `${baseClass} text-blue-600 border-blue-600`;
+    if (viewEks) viewEks.classList.remove('hidden');
+    document.getElementById('wrap-filter-status').style.display = 'none';
+    loadLaporanEksemplar();
   } else if (tab === 'kunjungan') {
     if (btnK) btnK.className = `${baseClass} text-blue-600 border-blue-600`;
     if (viewK) viewK.classList.remove('hidden');
@@ -603,10 +755,12 @@ document.addEventListener('DOMContentLoaded', () => {
 
   const tabP = document.getElementById('tab-peminjaman');
   const tabB = document.getElementById('tab-buku');
+  const tabEks = document.getElementById('tab-eksemplar');
   const tabK = document.getElementById('tab-kunjungan');
   const tabPaket = document.getElementById('tab-paket');
   if (tabP) tabP.addEventListener('click', () => switchTab('peminjaman'));
   if (tabB) tabB.addEventListener('click', () => switchTab('buku'));
+  if (tabEks) tabEks.addEventListener('click', () => switchTab('eksemplar'));
   if (tabK) tabK.addEventListener('click', () => switchTab('kunjungan'));
   if (tabPaket) tabPaket.addEventListener('click', () => switchTab('paket'));
  const tabPeringkat = document.getElementById('tab-peringkat');
@@ -650,7 +804,20 @@ document.addEventListener('DOMContentLoaded', () => {
   bindClick('btn-export-csv', exportPeminjamanCSV);
   bindClick('btn-print-laporan', printLaporan);
   bindClick('btn-export-buku-csv', exportBukuCSV);
+  bindClick('btn-export-eksemplar', exportEksemplarCSV);
+  bindClick('btn-print-eksemplar', printEksemplar);
   bindClick('btn-export-kunjungan', exportKunjunganCSV);
+
+  const eksSearch = document.getElementById('filter-eks-search');
+  if (eksSearch) {
+    let eksTimer = null;
+    eksSearch.addEventListener('input', () => {
+      clearTimeout(eksTimer);
+      eksTimer = setTimeout(loadLaporanEksemplar, 300);
+    });
+  }
+  const eksStatus = document.getElementById('filter-eks-status');
+  if (eksStatus) eksStatus.addEventListener('change', loadLaporanEksemplar);
   bindClick('btn-print-kunjungan', printKunjungan);
   bindClick('btn-print-paket', printLaporanPaket);
 

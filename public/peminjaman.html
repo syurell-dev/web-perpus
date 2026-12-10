@@ -117,6 +117,12 @@
             class="w-full pl-10 pr-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 text-sm">
         </div>
 
+        <div class="min-w-[240px] relative">
+          <span class="absolute left-3 top-1/2 -translate-y-1/2 text-emerald-500"><i data-lucide="scan-line"></i></span>
+          <input id="scan-cepat" type="text" autocomplete="off" placeholder="Scan barcode eksemplar untuk pinjam cepat..."
+            class="w-full pl-10 pr-3 py-2 border-2 border-emerald-300 bg-emerald-50 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-500 text-sm">
+        </div>
+
         <select id="filter-status"
           class="px-3 py-2 border border-slate-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500">
           <option value="">Semua Status</option>
@@ -215,6 +221,19 @@
               Buku yang Dipinjam <span class="text-red-500">*</span>
             </label>
             <span id="info-max-buku" class="text-xs text-slate-500">Maks: 3 buku</span>
+          </div>
+
+          <!-- Scan barcode langsung di form peminjaman -->
+          <div class="mb-3">
+            <div class="relative">
+              <span class="absolute left-3 top-1/2 -translate-y-1/2 text-emerald-500"><i data-lucide="scan-line"></i></span>
+              <input id="scan-buku" type="text" autocomplete="off"
+                placeholder="Scan barcode eksemplar di sini, lalu Enter..."
+                class="w-full pl-10 pr-3 py-2 border-2 border-emerald-300 bg-emerald-50 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500">
+            </div>
+            <p class="text-xs text-slate-400 mt-1">
+              Bisa scan label eksemplar (mis. <span class="font-mono">BK-0001-01</span>), kode buku, ISBN, atau kartu anggota.
+            </p>
           </div>
 
           <div id="buku-rows" class="space-y-2"></div>

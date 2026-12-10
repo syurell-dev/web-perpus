@@ -4,6 +4,7 @@
 const express = require('express');
 const router = express.Router();
 const db = require('../db');
+const eks = require('../utils/eksemplar');
 
 // ================================================================
 // Helper
@@ -133,9 +134,11 @@ router.get('/:id', (req, res) => {
     if (!p) return res.status(404).json({ status: 'error', message: 'Peminjaman tidak ditemukan' });
 
     const detail = db.prepare(`
-      SELECT pd.*, b.kode_buku, b.judul, b.penulis, b.kategori
+      SELECT pd.*, b.kode_buku, b.judul, b.penulis, b.kategori,
+             e.kode_eksemplar, e.nomor_urut
       FROM peminjaman_detail pd
       LEFT JOIN buku b ON b.id = pd.buku_id
+      LEFT JOIN buku_eksemplar e ON e.id = pd.eksemplar_id
       WHERE pd.peminjaman_id = ?
       ORDER BY pd.id ASC
     `).all(req.params.id);
@@ -188,12 +191,17 @@ router.post('/', (req, res) => {
     const tglJatuh = addDays(tglPinjam, lamaPinjam);
 
     // SECURITY/INTEGRITAS: validasi jumlah & buku dari client
-    const bukuMap = {};
+    const rencana = [];
     const seen = new Set();
+    const usedCopies = new Set();
     let totalBuku = 0;
+
     for (const item of buku_list) {
       const bukuId = Number(item.buku_id);
-      const jml = Number(item.jumlah);
+      const jml = Number(item.jumlah) || 1;
+      const eksemplarId = item.eksemplar_id !== undefined && item.eksemplar_id !== null && item.eksemplar_id !== ''
+        ? Number(item.eksemplar_id)
+        : null;
 
       if (!Number.isInteger(bukuId) || bukuId < 1) {
         return res.status(400).json({ status: 'error', message: 'Buku tidak valid' });
@@ -201,10 +209,15 @@ router.post('/', (req, res) => {
       if (!Number.isInteger(jml) || jml < 1) {
         return res.status(400).json({ status: 'error', message: 'Jumlah buku tidak valid' });
       }
-      if (seen.has(bukuId)) {
-        return res.status(400).json({ status: 'error', message: 'Ada buku duplikat dalam daftar' });
+      if (eksemplarId !== null && (!Number.isInteger(eksemplarId) || eksemplarId < 1)) {
+        return res.status(400).json({ status: 'error', message: 'Eksemplar tidak valid' });
       }
-      seen.add(bukuId);
+
+      const key = eksemplarId !== null ? `E${eksemplarId}` : `B${bukuId}`;
+      if (seen.has(key)) {
+        return res.status(400).json({ status: 'error', message: 'Ada buku/eksemplar duplikat dalam daftar' });
+      }
+      seen.add(key);
 
       const b = db.prepare('SELECT * FROM buku WHERE id = ?').get(bukuId);
       if (!b) return res.status(400).json({ status: 'error', message: `Buku ID ${bukuId} tidak ditemukan` });
@@ -215,8 +228,34 @@ router.post('/', (req, res) => {
         });
       }
 
-      bukuMap[bukuId] = { buku: b, jumlah: jml };
-      totalBuku += jml;
+      eks.ensureEksemplar(b.id);
+
+      let copies;
+      if (eksemplarId !== null) {
+        const c = db.prepare('SELECT * FROM buku_eksemplar WHERE id = ? AND buku_id = ?').get(eksemplarId, b.id);
+        if (!c) return res.status(400).json({ status: 'error', message: 'Eksemplar tidak ditemukan' });
+        if (c.status !== 'tersedia') {
+          return res.status(400).json({ status: 'error', message: `Eksemplar ${c.kode_eksemplar} tidak tersedia` });
+        }
+        if (usedCopies.has(c.id)) {
+          return res.status(400).json({ status: 'error', message: 'Eksemplar duplikat dalam daftar' });
+        }
+        copies = [c];
+      } else {
+        copies = db.prepare(`
+          SELECT * FROM buku_eksemplar
+          WHERE buku_id = ? AND status = 'tersedia'
+          ORDER BY nomor_urut ASC, id ASC
+        `).all(b.id).filter(c => !usedCopies.has(c.id)).slice(0, jml);
+
+        if (copies.length < jml) {
+          return res.status(400).json({ status: 'error', message: `Stok "${b.judul}" tidak cukup` });
+        }
+      }
+
+      for (const c of copies) usedCopies.add(c.id);
+      rencana.push({ buku: b, copies });
+      totalBuku += copies.length;
     }
 
     if (totalBuku > maxBuku) {
@@ -235,20 +274,16 @@ router.post('/', (req, res) => {
       const peminjamanId = info.lastInsertRowid;
 
       const insertDetail = db.prepare(`
-        INSERT INTO peminjaman_detail (peminjaman_id, buku_id, jumlah, status)
-        VALUES (?, ?, ?, 'dipinjam')
+        INSERT INTO peminjaman_detail (peminjaman_id, buku_id, jumlah, status, eksemplar_id)
+        VALUES (?, ?, 1, 'dipinjam', ?)
       `);
 
-      const updateStok = db.prepare(`
-        UPDATE buku
-        SET stok_tersedia = stok_tersedia - ?,
-            updated_at = CURRENT_TIMESTAMP
-        WHERE id = ?
-      `);
-
-      for (const { buku, jumlah } of Object.values(bukuMap)) {
-        insertDetail.run(peminjamanId, buku.id, jumlah);
-        updateStok.run(jumlah, buku.id);
+      for (const { buku, copies } of rencana) {
+        for (const copy of copies) {
+          insertDetail.run(peminjamanId, buku.id, copy.id);
+          eks.markDipinjam(copy.id);
+        }
+        eks.syncStokBuku(buku.id);
       }
 
       return peminjamanId;
@@ -303,22 +338,22 @@ router.post('/:id/kembalikan', (req, res) => {
         WHERE id = ?
       `);
 
-      const updateStok = db.prepare(`
-        UPDATE buku
-        SET stok_tersedia = stok_tersedia + ?,
-            updated_at = CURRENT_TIMESTAMP
-        WHERE id = ?
-      `);
-
       let isTerlambat = false;
+      const bukuTersentuh = new Set();
 
       for (const d of details) {
         updateDetail.run(tglKembali, d.id);
-        updateStok.run(d.jumlah, d.buku_id);
-        
+
+        // Kembalikan salinan fisik ke status tersedia.
+        if (d.eksemplar_id) eks.markTersedia(d.eksemplar_id);
+        else eks.releaseLegacyCopies(d.buku_id, d.jumlah);
+        bukuTersentuh.add(d.buku_id);
+
         // Cek keterlambatan (jika tgl kembali > tgl jatuh tempo)
         if (tglKembali > peminjaman.tanggal_jatuh) isTerlambat = true;
       }
+
+      for (const bid of bukuTersentuh) eks.syncStokBuku(bid);
 
       // BERIKAN SANKSI JIKA TERLAMBAT
       let bannedUntil = null;
@@ -400,11 +435,13 @@ router.delete('/:id', (req, res) => {
         SELECT * FROM peminjaman_detail WHERE peminjaman_id = ? AND status = 'dipinjam'
       `).all(id);
 
-      const updateStok = db.prepare(`
-        UPDATE buku SET stok_tersedia = stok_tersedia + ? WHERE id = ?
-      `);
-
-      for (const d of details) updateStok.run(d.jumlah, d.buku_id);
+      const bukuTersentuh = new Set();
+      for (const d of details) {
+        if (d.eksemplar_id) eks.markTersedia(d.eksemplar_id);
+        else eks.releaseLegacyCopies(d.buku_id, d.jumlah);
+        bukuTersentuh.add(d.buku_id);
+      }
+      for (const bid of bukuTersentuh) eks.syncStokBuku(bid);
 
       db.prepare('DELETE FROM peminjaman_detail WHERE peminjaman_id = ?').run(id);
       db.prepare('DELETE FROM peminjaman WHERE id = ?').run(id);
